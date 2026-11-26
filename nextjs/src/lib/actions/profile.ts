@@ -2,20 +2,40 @@
 
 import { revalidateTag } from 'next/cache';
 
-import { apiRequest } from '@/lib/api/client';
+import { ApiError, apiRequest } from '@/lib/api/client';
 import type { Room, User } from '@/lib/types';
 
 /* -------------------------------------------------------------------------- */
 /* Dados da conta                                                              */
 /* -------------------------------------------------------------------------- */
 
+export interface UpdateProfileResult {
+  user: User | null;
+  error: string | null;
+}
+
 /** `PATCH /users/me` */
 export async function updateProfileAction(
   patch: Partial<Pick<User, 'name' | 'email' | 'avatarIndex'>>,
-): Promise<User> {
-  const user = await apiRequest<User>('/users/me', { method: 'PATCH', body: patch });
-  revalidateTag('user:me');
-  return user;
+): Promise<UpdateProfileResult> {
+  const normalizedPatch = {
+    ...patch,
+    ...(patch.email !== undefined ? { email: patch.email.trim().toLowerCase() } : {}),
+  };
+
+  try {
+    const user = await apiRequest<User>('/users/me', { method: 'PATCH', body: normalizedPatch });
+    revalidateTag('user:me');
+    return { user, error: null };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.code === 'EMAIL_TAKEN' || error.status === 409) {
+        return { user: null, error: 'Já existe uma conta com este email.' };
+      }
+      return { user: null, error: error.message };
+    }
+    return { user: null, error: 'Não foi possível salvar as alterações.' };
+  }
 }
 
 /* -------------------------------------------------------------------------- */

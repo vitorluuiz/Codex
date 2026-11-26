@@ -16,6 +16,20 @@ public static class AuthEndpoints
         group.MapPost("/signup", async (SignupRequest request, AuthService authService, CancellationToken ct)
             => Results.Ok(await authService.SignupAsync(request, ct)));
 
+        var verification = group.MapGroup("/email-verification");
+
+        verification.MapPost("/inspect", async (EmailVerificationTokenRequest request, EmailVerificationService verificationService, CancellationToken ct)
+            => Results.Ok(await verificationService.InspectAsync(request.Token, ct)));
+
+        verification.MapPost("/accept", async (EmailVerificationTokenRequest request, EmailVerificationService verificationService, CancellationToken ct)
+            => Results.Ok(await verificationService.AcceptAsync(request.Token, ct)));
+
+        verification.MapPost("/reject", async (EmailVerificationTokenRequest request, EmailVerificationService verificationService, CancellationToken ct)
+            => Results.Ok(await verificationService.RejectAsync(request.Token, ct)));
+
+        verification.MapPost("/resend", async (ResendVerificationRequest request, EmailVerificationService verificationService, CancellationToken ct)
+            => Results.Ok(await verificationService.ResendSignupAsync(request.Email, ct)));
+
         // Token opaco e sem estado no servidor: nao ha deny-list para revogar antes do
         // expiresIn. "Invalida o token" (secao 2) hoje significa "o cliente descarta o
         // cookie". Ver api-init.md para o trade-off e o caminho para invalidacao real.

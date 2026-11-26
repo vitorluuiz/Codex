@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Codex.Api.Common.Auth;
 using Codex.Api.Common.Errors;
 using Codex.Api.Common.Formatting;
+using Codex.Api.Common.Validation;
 using Codex.Api.Contracts;
 using Codex.Api.Contracts.PhaseSets;
 using Codex.Api.Contracts.Users;
@@ -24,10 +25,10 @@ public class UserProfileService(
     LabelFormatter labels,
     IMatchDocumentStore matches,
     DocumentOptions documents,
-    IPhaseSetDocumentStore phaseSets)
+    IPhaseSetDocumentStore phaseSets,
+    EmailVerificationService emailVerification)
 {
     private const int MaxNameLength = 120;
-    private const int MaxEmailLength = 256;
 
     /// <summary>
     /// PATCH /users/me. Os tres campos sao independentes e opcionais.
@@ -52,22 +53,25 @@ public class UserProfileService(
             user.Name = name;
         }
 
+        string? pendingEmail = null;
         if (request.Email is not null)
         {
-            var email = request.Email.Trim();
-            if (!IsPlausibleEmail(email))
+            var email = EmailNormalizer.Normalize(request.Email);
+            if (!EmailNormalizer.IsPlausible(email))
             {
                 throw Validation("email invalido.");
             }
 
-            // A comparacao e exata porque o login tambem compara exato (AuthService): normalizar
-            // so aqui criaria um email que troca de dono entre as duas rotas.
-            if (email != user.Email && await db.Users.AnyAsync(u => u.Email == email && u.Id != userId, ct))
+            if (email != user.Email)
             {
-                throw EmailTaken();
-            }
+                if (await db.Users.AnyAsync(u => u.Email == email && u.Id != userId, ct))
+                {
+                    throw EmailTaken();
+                }
 
-            user.Email = email;
+                // Nao sobrescreve user.Email imediatamente: envia confirmacao para o novo endereco.
+                pendingEmail = email;
+            }
         }
 
         if (request.AvatarIndex is { } avatarIndex)
@@ -85,7 +89,20 @@ public class UserProfileService(
 
         try
         {
-            await db.SaveChangesAsync(ct);
+            if (pendingEmail is not null)
+            {
+                await emailVerification.CreateAndSendAsync(
+                    user,
+                    pendingEmail,
+                    EmailVerificationPurpose.EmailChange,
+                    "/perfil",
+                    ct);
+            }
+            else
+            {
+                await db.SaveChangesAsync(ct);
+                pendingEmail = await emailVerification.GetPendingEmailAsync(user.Id, ct);
+            }
         }
         catch (DbUpdateException exception) when (IsDuplicateEmail(exception))
         {
@@ -94,7 +111,7 @@ public class UserProfileService(
             throw EmailTaken();
         }
 
-        return AuthService.ToDto(user);
+        return AuthService.ToDto(user, includeEmail: true, pendingEmail: pendingEmail);
     }
 
     /// <summary>
@@ -112,11 +129,13 @@ public class UserProfileService(
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct)
                    ?? throw new ApiException(StatusCodes.Status404NotFound, ErrorCodes.UserNotFound, "Usuario nao encontrado.");
 
+        var pendingEmail = isSelf ? await emailVerification.GetPendingEmailAsync(user.Id, ct) : null;
+
         return new LeaderProfileResponse(
             // "Num perfil de outra pessoa, email pode vir vazio" (secao 2). Vem: email nao
             // aparece em pixel nenhum de perfil alheio, e mandar assim mesmo o exporia a qualquer
             // um que soubesse um id.
-            AuthService.ToDto(user, includeEmail: isSelf),
+            AuthService.ToDto(user, includeEmail: isSelf, pendingEmail: pendingEmail),
             await GetSetsAsync(user, isSelf, ct),
             await GetMatchHistoryAsync(id, ct));
     }
@@ -211,22 +230,6 @@ public class UserProfileService(
         return Guid.TryParse(userId, out var parsed)
             ? parsed
             : throw new ApiException(StatusCodes.Status404NotFound, ErrorCodes.UserNotFound, "Usuario nao encontrado.");
-    }
-
-    /// <summary>
-    /// Deliberadamente frouxo: validar email de verdade e trabalho do envio de confirmacao, nao
-    /// de uma regex. O que se impede aqui e o que quebraria a tela — vazio, sem "@", com espaco,
-    /// ou maior que a coluna.
-    /// </summary>
-    private static bool IsPlausibleEmail(string email)
-    {
-        if (email.Length is 0 || email.Length > MaxEmailLength || email.Any(char.IsWhiteSpace))
-        {
-            return false;
-        }
-
-        var at = email.IndexOf('@');
-        return at > 0 && at == email.LastIndexOf('@') && at < email.Length - 1;
     }
 
     private static bool IsDuplicateEmail(DbUpdateException exception)

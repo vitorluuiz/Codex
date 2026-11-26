@@ -9,6 +9,9 @@ public static class ErrorCodes
 {
     public const string InvalidCredentials = "INVALID_CREDENTIALS";
     public const string EmailAlreadyUsed = "EMAIL_ALREADY_USED";
+    public const string EmailNotVerified = "EMAIL_NOT_VERIFIED";
+    public const string VerificationTokenInvalid = "VERIFICATION_TOKEN_INVALID";
+    public const string VerificationTokenExpired = "VERIFICATION_TOKEN_EXPIRED";
 
     /// <summary>Mesma situacao do EMAIL_ALREADY_USED, mas no PATCH /users/me — a tabela da secao 1 lista os dois separados porque a UI mostra o erro em dialogos diferentes.</summary>
     public const string EmailTaken = "EMAIL_TAKEN";

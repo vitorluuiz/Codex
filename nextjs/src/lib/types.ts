@@ -32,6 +32,25 @@ export interface User {
   avatarIndex: AvatarIndex;
   plan: PlanId;
   audience: Audience;
+  /** Preenchido apenas no proprio perfil quando ha troca de email aguardando confirmacao. */
+  pendingEmail?: string | null;
+}
+
+export type EmailVerificationPurpose = 'signup' | 'email_change';
+
+export type EmailVerificationStatus =
+  | 'valid'
+  | 'expired'
+  | 'already_accepted'
+  | 'already_rejected'
+  | 'invalid';
+
+export interface EmailVerificationInspect {
+  status: EmailVerificationStatus;
+  purpose: EmailVerificationPurpose | null;
+  email: string | null;
+  userName: string | null;
+  expiresAt: string | null;
 }
 
 /** Sessão resolvida no servidor a partir do cookie. */

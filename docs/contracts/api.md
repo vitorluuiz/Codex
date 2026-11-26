@@ -42,10 +42,13 @@ Todas as respostas de erro seguem o formato padronizado com código estável:
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Carga de requisição inválida, campos ausentes ou fora das regras |
 | 400 | `OAUTH_STATE_INVALID` | Estado OAuth expirado, adulterado ou de outro provedor |
+| 400 | `VERIFICATION_TOKEN_INVALID` | Link de confirmação de e-mail inválido ou já utilizado |
 | 401 | `INVALID_CREDENTIALS` | E-mail ou senha incorretos |
 | 401 | `INVALID_SERVICE_TOKEN` | Cabeçalho `x-service-token` inválido |
 | 403 | `ACCOUNT_REQUIRED` | Ação restrita a contas cadastradas (sala exige conta ou criação de sala) |
+| 403 | `EMAIL_NOT_VERIFIED` | Tentativa de login com e-mail ainda não confirmado |
 | 403 | `NOT_ROOM_LEADER` | Rota de gestão da sala chamada por quem não é o líder |
+| 410 | `VERIFICATION_TOKEN_EXPIRED` | Link de confirmação de e-mail expirado |
 | 404 | `ROOM_NOT_FOUND` | Código de sala inexistente, expirado ou inválido |
 | 404 | `USER_NOT_FOUND` | Perfil de usuário não localizado |
 | 404 | `PHASE_SET_NOT_FOUND` | Conjunto de fases inexistente ou pertencente a outro autor |
@@ -158,20 +161,45 @@ Retorna os dados da sessão corrente a partir do cookie/token.
 *Caso anônimo:* `user`, `participantId` e `roomCode` retornam `null`.
 
 #### `POST /auth/signup`
-Cria nova conta com e-mail e senha.
+Cria nova conta pendente de validação com e-mail (normalizado para caixa baixa) e senha, e envia e-mail de confirmação.
+* **Política de senha (apenas cadastro):** 12 a 32 caracteres, contendo ao menos uma letra minúscula e uma letra maiúscula. O `POST /auth/login` não aplica essa política para não bloquear contas legadas.
 * **Corpo:**
 ```json
 {
   "name": "Marina Duarte",
   "email": "marina@codex.app",
-  "password": "senhaForte123!"
+  "password": "senhaForte123!",
+  "redirectTo": "/perfil"
 }
 ```
-* **Resposta `200`:** `{ "token": "...", "expiresIn": 43200, "user": { ... } }`
+* **Resposta `200`:** `{ "requiresEmailVerification": true, "email": "marina@codex.app" }`
 * **Erros:** `409 EMAIL_ALREADY_USED`, `400 VALIDATION_ERROR`.
 
+#### `POST /auth/email-verification/inspect`
+Consulta o estado de um link de confirmação sem consumi-lo.
+* **Corpo:** `{ "token": "..." }`
+* **Resposta `200`:** `{ "status": "valid" | "expired" | "already_accepted" | "already_rejected" | "invalid", "purpose": "signup" | "email_change" | null, "email": "...", "userName": "...", "expiresAt": "..." }`
+
+#### `POST /auth/email-verification/accept`
+Valida o e-mail (no cadastro ou na troca de e-mail) e emite uma sessão autenticada.
+* **Corpo:** `{ "token": "..." }`
+* **Resposta `200`:** `{ "purpose": "signup" | "email_change", "token": "...", "expiresIn": 43200, "user": { ... }, "redirectTo": "/perfil" }`
+* **Erros:** `400 VERIFICATION_TOKEN_INVALID`, `410 VERIFICATION_TOKEN_EXPIRED`, `409 EMAIL_TAKEN`.
+
+#### `POST /auth/email-verification/reject`
+Recusa a validação. No cadastro, remove a conta não verificada; na troca de e-mail, cancela a solicitação preservando o e-mail atual.
+* **Corpo:** `{ "token": "..." }`
+* **Resposta `200`:** `{ "purpose": "signup" | "email_change", "message": "..." }`
+* **Erros:** `400 VERIFICATION_TOKEN_INVALID`, `410 VERIFICATION_TOKEN_EXPIRED`.
+
+#### `POST /auth/email-verification/resend`
+Reenvia o e-mail de confirmação para um cadastro ainda não validado (com cooldown de 60s).
+* **Corpo:** `{ "email": "marina@codex.app" }`
+* **Resposta `200`:** `{ "message": "..." }`
+* **Erros:** `400 VALIDATION_ERROR`, `429 RATE_LIMITED`.
+
 #### `POST /auth/login`
-Autentica usuário com e-mail e senha.
+Autentica usuário com e-mail (normalizado para caixa baixa) e senha.
 * **Corpo:**
 ```json
 {
@@ -182,7 +210,7 @@ Autentica usuário com e-mail e senha.
 ```
 * **Resposta `200`:** `{ "token": "...", "expiresIn": 2592000, "user": { ... } }`
 * `expiresIn`: 30 dias (2592000s) com `rememberMe: true`; 12 horas (43200s) com `false`.
-* **Erros:** `401 INVALID_CREDENTIALS`.
+* **Erros:** `401 INVALID_CREDENTIALS`, `403 EMAIL_NOT_VERIFIED`.
 
 #### `POST /auth/oauth/{provider}/authorize`
 Gera URL de autorização para provedor externo (`google`, `microsoft`, `github`).
@@ -201,7 +229,7 @@ Encerra a sessão no cliente.
 * **Resposta:** `204 No Content`.
 
 #### `PATCH /users/me`
-Atualiza dados cadastrais do usuário autenticado.
+Atualiza dados cadastrais do usuário autenticado. Alterações de `email` são normalizadas para caixa baixa e exigem confirmação via link enviado ao novo endereço (o e-mail atual é mantido até o aceite, e o novo aparece em `pendingEmail`).
 * **Corpo:**
 ```json
 {
@@ -210,7 +238,7 @@ Atualiza dados cadastrais do usuário autenticado.
   "avatarIndex": 3
 }
 ```
-* **Resposta `200`:** Objeto `User` atualizado.
+* **Resposta `200`:** Objeto `User` atualizado (com `pendingEmail` quando houver troca pendente).
 * **Erros:** `401`, `409 EMAIL_TAKEN`, `400 VALIDATION_ERROR`.
 
 #### `GET /users/{userId}/profile`

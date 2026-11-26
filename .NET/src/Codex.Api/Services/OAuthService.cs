@@ -1,5 +1,6 @@
 using Codex.Api.Common.Auth;
 using Codex.Api.Common.Errors;
+using Codex.Api.Common.Validation;
 using Codex.Api.Contracts.Auth;
 using Codex.Api.Data;
 using Codex.Api.Data.Configurations;
@@ -85,7 +86,7 @@ public class OAuthService(
             return linked;
         }
 
-        if (profile.Email is not { Length: > 0 } email || !profile.EmailVerified)
+        if (profile.Email is not { Length: > 0 } rawEmail || !profile.EmailVerified)
         {
             throw new ApiException(
                 StatusCodes.Status409Conflict,
@@ -93,16 +94,39 @@ public class OAuthService(
                 "Este provedor nao confirmou um email verificado. Entre com email e senha.");
         }
 
-        // A comparacao de email e exata e sensivel a maiusculas em toda a base (decisao
-        // registrada em UserProfileService); o caminho social nao cria uma segunda regra.
+        var email = EmailNormalizer.Normalize(rawEmail);
+        var now = DateTimeOffset.UtcNow;
+
         var user = await db.Users.SingleOrDefaultAsync(u => u.Email == email, ct);
 
         if (user is null)
         {
             // PasswordHash fica nulo: conta que so existe pelo provedor. LoginAsync ja recusa
             // login por senha nesse caso.
-            user = new User { Name = ChooseName(profile, email), Email = email, AvatarIndex = 0 };
+            user = new User
+            {
+                Name = ChooseName(profile, email),
+                Email = email,
+                AvatarIndex = 0,
+                EmailVerifiedAt = now,
+            };
             db.Users.Add(user);
+        }
+        else if (user.EmailVerifiedAt is null)
+        {
+            // Se havia uma conta nao verificada com senha para este email, limpa a senha nao confirmada
+            // para evitar tomada de conta por quem iniciou o cadastro sem possuir o email.
+            user.PasswordHash = null;
+            user.EmailVerifiedAt = now;
+
+            var pendingTokens = await db.EmailVerificationTokens
+                .Where(t => t.UserId == user.Id && t.Purpose == EmailVerificationPurpose.Signup && t.ConsumedAt == null)
+                .ToListAsync(ct);
+            foreach (var token in pendingTokens)
+            {
+                token.ConsumedAt = now;
+                token.Resolution = EmailVerificationResolution.Superseded;
+            }
         }
 
         db.UserIdentities.Add(new UserIdentity

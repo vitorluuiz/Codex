@@ -5,12 +5,14 @@ using Codex.Api.Data;
 using Codex.Api.Domain;
 using Codex.Api.Domain.Entities;
 using Codex.Api.Services;
+using Codex.Api.Services.Email;
 using Codex.Api.Services.OAuth;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace Codex.Api.Tests;
 
@@ -74,7 +76,14 @@ public class OAuthServiceTests
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
 
         client = new FakeProviderClient(provider, profile ?? Verified("ana@escola.br"), configured);
-        var authService = new AuthService(db, new PasswordHasher<User>(), new SessionTokenService(protection), configuration);
+        var sessionTokens = new SessionTokenService(protection);
+        var emailVerification = new EmailVerificationService(
+            db,
+            new RecordingEmailSender(),
+            sessionTokens,
+            Options.Create(new EmailOptions { AppBaseUrl = RedirectBaseUrl }),
+            configuration);
+        var authService = new AuthService(db, new PasswordHasher<User>(), sessionTokens, configuration, emailVerification);
 
         return new OAuthService(db, authService, new OAuthStateService(protection), [client], configuration);
     }
@@ -190,7 +199,13 @@ public class OAuthServiceTests
     public async Task CompleteAsync_links_a_verified_email_to_the_existing_password_account()
     {
         var service = CreateService(out var db);
-        var existing = new User { Name = "Ana Silva", Email = "ana@escola.br", PasswordHash = "hash" };
+        var existing = new User
+        {
+            Name = "Ana Silva",
+            Email = "ana@escola.br",
+            PasswordHash = "hash",
+            EmailVerifiedAt = DateTimeOffset.UtcNow,
+        };
         db.Users.Add(existing);
         await db.SaveChangesAsync();
 
@@ -201,6 +216,29 @@ public class OAuthServiceTests
         Assert.Equal(existing.Id, (await db.UserIdentities.SingleAsync()).UserId);
         // A senha continua valendo: vincular um provedor nao tira o outro caminho de entrada.
         Assert.Equal("hash", (await db.Users.SingleAsync()).PasswordHash);
+    }
+
+    [Fact]
+    public async Task CompleteAsync_normalizes_provider_email_and_clears_unverified_password_hash()
+    {
+        var service = CreateService(out var db, Verified("ANA@ESCOLA.BR"));
+        var unverified = new User
+        {
+            Name = "Ana",
+            Email = "ana@escola.br",
+            PasswordHash = "unverified-hash",
+            EmailVerifiedAt = null,
+        };
+        db.Users.Add(unverified);
+        await db.SaveChangesAsync();
+
+        var response = await service.CompleteAsync("google", new OAuthCallbackRequest("code", StateFor(service)), CancellationToken.None);
+
+        var user = await db.Users.SingleAsync();
+        Assert.Equal(unverified.Id, response.User.Id);
+        Assert.Equal("ana@escola.br", user.Email);
+        Assert.Null(user.PasswordHash);
+        Assert.NotNull(user.EmailVerifiedAt);
     }
 
     [Fact]

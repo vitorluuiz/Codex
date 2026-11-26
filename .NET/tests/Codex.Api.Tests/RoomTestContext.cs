@@ -6,11 +6,13 @@ using Codex.Api.Documents;
 using Codex.Api.Domain;
 using Codex.Api.Domain.Entities;
 using Codex.Api.Services;
+using Codex.Api.Services.Email;
 using Codex.Api.Services.Redis;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Codex.Api.Tests;
 
@@ -30,6 +32,8 @@ public class RoomTestContext
     public RoomQueueService Queue { get; }
     public ParticipantService Participants { get; }
     public UserProfileService Profiles { get; }
+    public EmailVerificationService EmailVerification { get; }
+    public RecordingEmailSender EmailSender { get; } = new();
     public PhaseSetService PhaseSets { get; }
     public CommunityPhaseService CommunityPhases { get; }
     public MatchService Matches { get; }
@@ -78,7 +82,13 @@ public class RoomTestContext
         Queue = new RoomQueueService(Db, RoomRepo, access, Realtime, PhaseSets);
         Rooms = new RoomService(Db, RoomRepo, access, Queue, Labels, Realtime, PhaseSets);
         Participants = new ParticipantService(RoomRepo, access, Rooms, Tokens, Realtime, configuration);
-        Profiles = new UserProfileService(Db, Labels, Documents, new DocumentOptions(), PhaseSetDocuments);
+        EmailVerification = new EmailVerificationService(
+            Db,
+            EmailSender,
+            Tokens,
+            Options.Create(new EmailOptions { AppBaseUrl = "http://localhost:3000" }),
+            configuration);
+        Profiles = new UserProfileService(Db, Labels, Documents, new DocumentOptions(), PhaseSetDocuments, EmailVerification);
 
         var matchAccess = new MatchAccessService(RoomRepo, MatchRepo);
         MatchStats = new MatchStatsService(RoomRepo, MatchRepo);
@@ -87,7 +97,7 @@ public class RoomTestContext
         Matches = new MatchService(access, matchAccess, MatchStats, matchEvents, MatchDocuments, RoomRepo, MatchRepo);
         Submissions = new SubmissionService(matchAccess, Matches, MatchStats, matchEvents, MatchRepo);
 
-        Leader = new User { Name = "Marina Duarte", Email = "marina@escola.br" };
+        Leader = new User { Name = "Marina Duarte", Email = "marina@escola.br", EmailVerifiedAt = DateTimeOffset.UtcNow };
         Room = new Room
         {
             Code = "482913",
@@ -141,7 +151,7 @@ public class RoomTestContext
     /// <summary>Usuario qualquer que existe mas nao e o lider desta sala.</summary>
     public User AddUser(string name, string email)
     {
-        var user = new User { Name = name, Email = email };
+        var user = new User { Name = name, Email = email, EmailVerifiedAt = DateTimeOffset.UtcNow };
         Db.Users.Add(user);
         Db.SaveChanges();
         return user;
