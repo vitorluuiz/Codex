@@ -165,13 +165,23 @@ public class UserProfileService(
             ];
         }
 
-        var communitySets = await phaseSets.ListCommunitySetsByAuthorAsync(user.Id, PhaseSetService.MaxResults, ct);
+        var communitySets = await db.CommunityPhaseSets
+            .AsNoTracking()
+            .Where(s => s.AuthorId == user.Id && s.Status == CommunityResourceStatus.Published)
+            .OrderByDescending(s => s.PublishedAt)
+            .ToListAsync(ct);
+
+        var latestCommunitySets = communitySets
+            .GroupBy(s => s.SourcePrivateSetId ?? s.Id)
+            .Select(g => g.MaxBy(s => s.Version)!)
+            .Take(PhaseSetService.MaxResults);
+
         return
         [
-            .. communitySets.Select(s => new PhaseSetSummaryDto(
+            .. latestCommunitySets.Select(s => new PhaseSetSummaryDto(
                 s.Id,
                 s.Title,
-                s.Summary.PhaseCount,
+                s.PhaseCount,
                 PhaseSetSource.Community,
                 null,
                 user.Name)),

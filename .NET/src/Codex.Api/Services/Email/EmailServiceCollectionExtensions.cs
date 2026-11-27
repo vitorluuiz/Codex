@@ -8,14 +8,23 @@ public static class EmailServiceCollectionExtensions
     {
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
 
+        services.AddSingleton<AcsEmailSender>();
         services.AddSingleton<SmtpEmailSender>();
         services.AddSingleton<ConsoleEmailSender>();
         services.AddSingleton<IEmailSender>(sp =>
         {
             var options = sp.GetRequiredService<IOptions<EmailOptions>>().Value;
-            return options.Smtp.IsConfigured
-                ? sp.GetRequiredService<SmtpEmailSender>()
-                : sp.GetRequiredService<ConsoleEmailSender>();
+            if (options.Acs.IsConfigured)
+            {
+                return sp.GetRequiredService<AcsEmailSender>();
+            }
+
+            if (options.Smtp.IsConfigured)
+            {
+                return sp.GetRequiredService<SmtpEmailSender>();
+            }
+
+            return sp.GetRequiredService<ConsoleEmailSender>();
         });
 
         services.AddScoped<EmailVerificationService>();

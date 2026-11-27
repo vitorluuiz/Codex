@@ -217,6 +217,8 @@ export interface PhaseSetLibraryEntry extends PhaseSetSummary {
   /** Quantas partidas já usaram o conjunto — é o que ordena "Mais usados". */
   useCount: number;
   coverUrl: string | null;
+  /** Última versão publicada na comunidade (`null`/ausente quando ainda não publicado). */
+  version?: number | null;
 }
 
 export type PhaseSetVisibility = 'private' | 'public';
@@ -231,7 +233,17 @@ export interface PhaseSetDetail extends PhaseSetLibraryEntry {
   publishedSetId?: string | null;
   sourcePrivateSetId?: string | null;
   version?: number | null;
+  publishedVersionsCount?: number | null;
   phases: DraftPhase[];
+}
+
+export type UnpublishScope = 'latest' | 'all';
+
+export interface UnpublishPhaseSetResult {
+  removedCount: number;
+  activePublishedSetId: string | null;
+  activePublishedVersion: number | null;
+  remainingPublishedVersionsCount: number;
 }
 
 /**

@@ -14,6 +14,8 @@ import type {
   PhaseSetDraft,
   PhaseSetLibraryEntry,
   PhaseSetSummary,
+  UnpublishPhaseSetResult,
+  UnpublishScope,
 } from '@/lib/types';
 
 /* -------------------------------------------------------------------------- */
@@ -77,6 +79,23 @@ export async function publishPhaseSetAction(setId: string): Promise<PhaseSetLibr
   revalidateTag('phase-sets:community');
   revalidateTag('phase-sets:owned');
   return published;
+}
+
+/**
+ * `DELETE /phase-sets/{setId}/publish?scope=latest|all` — remove a última versão enviada
+ * ou todas as versões publicadas na comunidade (sem afetar quem já importou).
+ */
+export async function unpublishPhaseSetAction(
+  setId: string,
+  scope: UnpublishScope = 'latest',
+): Promise<UnpublishPhaseSetResult> {
+  const result = await apiRequest<UnpublishPhaseSetResult>(
+    `/phase-sets/${setId}/publish?scope=${scope}`,
+    { method: 'DELETE' },
+  );
+  revalidateTag('phase-sets:community');
+  revalidateTag('phase-sets:owned');
+  return result;
 }
 
 /** `POST /phase-sets/{setId}/copy` — copia conjunto para os conjuntos privados do usuário. */

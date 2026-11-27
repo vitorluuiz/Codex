@@ -360,7 +360,7 @@ Encerra a sala e desconecta os participantes (apenas líder).
 ### 3.4 Conjuntos de Fases, Comunidade e Autoria
 
 #### `GET /phase-sets?scope=owned|community&q={termo}`
-Busca conjuntos para o seletor de sala. Retorna resumos (`PhaseSetSummary[]`) com contagem de fases e títulos, lendo exclusivamente de `private_phase_sets` (`scope=owned`) ou `community_phase_sets` (`scope=community`) no MongoDB.
+Busca conjuntos para o seletor de sala. Retorna resumos (`PhaseSetSummary[]`) com contagem de fases e títulos, lendo `private_phase_sets` no MongoDB (`scope=owned`) ou `community_phase_sets` no PostgreSQL (`scope=community`).
 
 #### `GET /phase-sets/owned`
 Retorna os conjuntos privados do usuário e os metadados do workspace (disciplinas, pastas e capa) para a aba "Meus conjuntos" da tela `/conjuntos` em uma leitura exclusiva no MongoDB (`user_workspaces` e `private_phase_sets` com projeção `{ phases: 0 }`).
@@ -391,7 +391,7 @@ Retorna os conjuntos privados do usuário e os metadados do workspace (disciplin
 ```
 
 #### `GET /phase-sets/community?q={termo}&subject={disciplina}&kind={tipo}&sort=recent|popular`
-Busca conjuntos publicados na comunidade para a aba "Comunidade" da tela `/conjuntos`. Retorna a versão mais recente de cada conjunto publicado (inclusive do próprio usuário), lendo exclusivamente de `community_phase_sets` no MongoDB.
+Busca conjuntos publicados na comunidade para a aba "Comunidade" da tela `/conjuntos`. Retorna a versão mais recente ativa de cada conjunto publicado (inclusive do próprio usuário), lendo exclusivamente da tabela `community_phase_sets` no PostgreSQL (sem JOIN na tabela N:N).
 * **Resposta `200`:**
 ```json
 {
@@ -459,13 +459,23 @@ Exclui o conjunto privado de `private_phase_sets`. Não afeta partidas passadas 
 Publica uma versão imutável do conjunto privado na comunidade.
 * **Comportamento:**
   * Para cada fase do conjunto privado: se possuir `originCommunityPhaseId` e seu `contentHash` canônico for idêntico ao da fase original em `community_phases`, reutiliza o UUID existente; caso contrário (fase inédita ou cópia modificada), insere um novo registro imutável em `community_phases` (PostgreSQL).
-  * Após commit no PostgreSQL, grava o conjunto público imutável em `community_phase_sets` (MongoDB) com `phaseIds[]` ordenado e `summary` pré-calculado, incrementando `publishedVersion` no rascunho privado.
+  * Na mesma transação ACID do PostgreSQL, grava o conjunto público imutável em `community_phase_sets` (com contadores pré-calculados) e os vínculos ordenados em `community_phase_set_phases`, incrementando `publishedVersion` de forma estritamente monotônica no rascunho privado.
 * **Resposta `201`:** Resumo do conjunto publicado (`PhaseSetLibraryEntry` com `source: "community"` e `version`).
 * **Erros:** `403 ACCOUNT_REQUIRED`, `404 PHASE_SET_NOT_FOUND`, `409 INCOMPLETE_PHASE` (se o conjunto não tiver fases válidas).
 
+#### `DELETE /phase-sets/{setId}/publish?scope=latest|all`
+Remove da comunidade a última versão enviada (`scope=latest`, padrão) ou todas as versões publicadas (`scope=all`) de um conjunto de autoria do usuário. Aceita tanto o `setId` privado quanto o `setId` público.
+* **Comportamento:**
+  * Marca o(s) registro(s) alvo em `community_phase_sets` com `Status = Delisted`.
+  * Marca como `Delisted` em `community_phases` (na mesma transação ACID) as fases do próprio autor que não sejam mais referenciadas por nenhum conjunto `Published`.
+  * Atualiza `publishedSetId` e `publishedVersion` no rascunho privado (`private_phase_sets`) para apontar para a versão `Published` anterior restante (ou `null`).
+  * Usuários que já importaram alguma versão possuem cópias isoladas em `private_phase_sets` e não são afetados.
+* **Resposta `200`:** `{ "removedCount": 1, "activePublishedSetId": "...", "activePublishedVersion": 1, "remainingPublishedVersionsCount": 1 }`.
+* **Erros:** `400 VALIDATION_ERROR`, `403 ACCOUNT_REQUIRED`, `404 PHASE_SET_NOT_FOUND`.
+
 #### `POST /phase-sets/{setId}/copy`
-Cria uma cópia privada editável (`private_phase_sets`) para o usuário autenticado a partir de um conjunto da comunidade (`community_phase_sets`).
-* **Comportamento:** Resolve `phaseIds[]` em lote na tabela `community_phases` (`WHERE "Id" = ANY(@phaseIds)`), embute a cópia completa de cada fase no novo documento privado preservando `originCommunityPhaseId` e `contentHash`, e devolve o rascunho criado.
+Cria uma cópia privada editável (`private_phase_sets` no MongoDB) para o usuário autenticado a partir de um conjunto da comunidade (`community_phase_sets` + `community_phase_set_phases` + `community_phases` no PostgreSQL).
+* **Comportamento:** Carrega o conjunto e suas fases ordenadas em uma única consulta no PostgreSQL, embute a cópia completa de cada fase no novo documento privado preservando `originCommunityPhaseId` e `contentHash`, e devolve o rascunho criado.
 * **Resposta `201`:** `PhaseSetDraftResponse` do novo conjunto privado.
 * **Erros:** `403 ACCOUNT_REQUIRED`, `404 PHASE_SET_NOT_FOUND`.
 

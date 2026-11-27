@@ -41,7 +41,8 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
         IReadOnlyList<ResolvedQueuePhase> Phases);
 
     /// <summary>
-    /// <c>GET /phase-sets?scope=owned|community&amp;q=</c> — lê exclusivamente do MongoDB.
+    /// <c>GET /phase-sets?scope=owned|community&amp;q=</c> — lê conjuntos privados do MongoDB e
+    /// conjuntos da comunidade do PostgreSQL.
     /// </summary>
     public async Task<IReadOnlyList<PhaseSetSummaryDto>> ListAsync(
         string? scope,
@@ -69,21 +70,32 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
             ];
         }
 
-        var communitySets = await store.ListCommunitySetsAsync(
-            q,
-            subject: null,
-            kind: null,
-            sort: null,
-            excludeAuthorId: viewerId,
-            MaxResults,
-            ct);
+        var query = db.CommunityPhaseSets
+            .AsNoTracking()
+            .Where(s => s.Status == CommunityResourceStatus.Published);
+
+        if (viewerId is { } excluded)
+        {
+            query = query.Where(s => s.AuthorId != excluded);
+        }
+
+        query = ApplyTitleSearch(query, q);
+
+        var communitySets = await query
+            .OrderByDescending(s => s.PublishedAt)
+            .ToListAsync(ct);
+
+        var latest = communitySets
+            .GroupBy(s => s.SourcePrivateSetId ?? s.Id)
+            .Select(g => g.MaxBy(s => s.Version)!)
+            .Take(MaxResults);
 
         return
         [
-            .. communitySets.Select(s => new PhaseSetSummaryDto(
+            .. latest.Select(s => new PhaseSetSummaryDto(
                 s.Id,
                 s.Title,
-                s.Summary.PhaseCount,
+                s.PhaseCount,
                 PhaseSetSource.Community,
                 null,
                 s.AuthorName)),
@@ -126,11 +138,12 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
 
     /// <summary>
     /// <c>GET /phase-sets/community?q=&amp;subject=&amp;kind=&amp;sort=recent|popular</c> — busca conjuntos
-    /// publicados na comunidade para a aba "Comunidade" de <c>/conjuntos</c>. Leitura exclusiva ao MongoDB.
+    /// publicados na comunidade para a aba "Comunidade" de <c>/conjuntos</c>. Leitura em tabela única
+    /// indexada (<c>community_phase_sets</c>) no PostgreSQL, sem JOIN na tabela N:N.
     ///
     /// Inclui o que o próprio usuário publicou: a aba mostra a comunidade como os outros a veem.
-    /// Cada publicação gera um documento novo (versão imutável), então só a versão mais recente de
-    /// cada conjunto de origem entra no resultado.
+    /// Cada publicação gera uma versão imutável, então só a versão mais recente ativa de cada conjunto
+    /// de origem entra no resultado.
     /// </summary>
     public async Task<CommunityPhaseSetSearchResponse> SearchCommunityAsync(
         string? q,
@@ -157,19 +170,43 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
             _ => throw Validation("sort deve ser recent ou popular."),
         };
 
-        var found = await store.ListCommunitySetsAsync(
-            q,
-            subject,
-            parsedKind,
-            sortMode,
-            excludeAuthorId: null,
-            MaxResults,
-            ct);
+        var query = db.CommunityPhaseSets
+            .AsNoTracking()
+            .Where(s => s.Status == CommunityResourceStatus.Published);
+
+        if (!string.IsNullOrWhiteSpace(subject))
+        {
+            var normalizedSubject = subject.Trim();
+            query = IsNpgsql()
+                ? query.Where(s => EF.Functions.ILike(s.Subject, normalizedSubject))
+                : query.Where(s => s.Subject.Equals(normalizedSubject, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (parsedKind is { } kFilter)
+        {
+            query = kFilter switch
+            {
+                PhaseKind.Quiz => query.Where(s => s.QuizCount > 0),
+                PhaseKind.Fill => query.Where(s => s.FillCount > 0),
+                PhaseKind.Text => query.Where(s => s.TextCount > 0),
+                PhaseKind.Code => query.Where(s => s.CodeCount > 0),
+                _ => query,
+            };
+        }
+
+        query = ApplyTitleSearch(query, q);
+
+        query = sortMode == "popular"
+            ? query.OrderByDescending(s => s.UseCount).ThenByDescending(s => s.PublishedAt)
+            : query.OrderByDescending(s => s.PublishedAt);
+
+        var found = await query.ToListAsync(ct);
 
         // GroupBy preserva a ordem da primeira ocorrência, então a ordenação do banco se mantém.
         var latest = found
             .GroupBy(s => s.SourcePrivateSetId ?? s.Id)
             .Select(g => g.MaxBy(s => s.Version)!)
+            .Take(MaxResults)
             .Select(ToLibraryEntry)
             .ToList();
 
@@ -194,6 +231,14 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
             }
 
             var owner = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == privateDoc.OwnerId, ct);
+            var publishedVersionsCount = await db.CommunityPhaseSets
+                .AsNoTracking()
+                .CountAsync(
+                    s => s.SourcePrivateSetId == privateDoc.Id
+                         && s.AuthorId == privateDoc.OwnerId
+                         && s.Status == CommunityResourceStatus.Published,
+                    ct);
+
             var privatePhases = privateDoc.Phases
                 .OrderBy(p => p.OrderIndex)
                 .Select(ToDraftPhase)
@@ -219,51 +264,60 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
                 privatePhases,
                 PublishedSetId: privateDoc.PublishedSetId,
                 SourcePrivateSetId: privateDoc.Id,
-                Version: privateDoc.PublishedVersion);
+                Version: privateDoc.PublishedVersion,
+                PublishedVersionsCount: publishedVersionsCount);
         }
 
-        var communityDoc = await store.GetCommunitySetAsync(id, ct);
-        if (communityDoc is { Status: CommunityResourceStatus.Published })
-        {
-            var phaseMap = communityDoc.PhaseIds.Count > 0
-                ? await db.CommunityPhases
-                    .AsNoTracking()
-                    .Where(p => communityDoc.PhaseIds.Contains(p.Id))
-                    .ToDictionaryAsync(p => p.Id, ct)
-                : new Dictionary<Guid, CommunityPhase>();
+        var communitySet = await db.CommunityPhaseSets
+            .AsNoTracking()
+            .Include(s => s.Phases)
+            .ThenInclude(p => p.CommunityPhase)
+            .FirstOrDefaultAsync(s => s.Id == id && s.Status == CommunityResourceStatus.Published, ct);
 
-            var communityPhases = new List<DraftPhaseDto>(communityDoc.PhaseIds.Count);
-            foreach (var phaseId in communityDoc.PhaseIds)
+        if (communitySet is not null)
+        {
+            var communityPhases = communitySet.Phases
+                .OrderBy(p => p.OrderIndex)
+                .Select(p => ToDraftPhase(p.CommunityPhase))
+                .ToList();
+
+            var isOwner = viewerId.HasValue && communitySet.AuthorId == viewerId.Value;
+            int? publishedVersionsCount = null;
+            if (isOwner)
             {
-                if (phaseMap.TryGetValue(phaseId, out var cp))
-                {
-                    communityPhases.Add(ToDraftPhase(cp));
-                }
+                publishedVersionsCount = communitySet.SourcePrivateSetId is { } srcId
+                    ? await db.CommunityPhaseSets
+                        .AsNoTracking()
+                        .CountAsync(
+                            s => s.SourcePrivateSetId == srcId
+                                 && s.AuthorId == communitySet.AuthorId
+                                 && s.Status == CommunityResourceStatus.Published,
+                            ct)
+                    : 1;
             }
 
-            var isOwner = viewerId.HasValue && communityDoc.AuthorId == viewerId.Value;
-
             return new PhaseSetDetailResponse(
-                communityDoc.Id,
-                communityDoc.Title,
-                communityDoc.Summary.PhaseCount,
+                communitySet.Id,
+                communitySet.Title,
+                communitySet.PhaseCount,
                 PhaseSetSource.Community,
                 "public",
                 isOwner,
-                communityDoc.AuthorId,
-                labels.EditedLabel(ToUtcOffset(communityDoc.PublishedAt)),
-                communityDoc.AuthorName,
-                communityDoc.Summary.PhaseKindCounts,
-                communityDoc.Summary.AccuracyRate,
-                LabelFormatter.DurationLabel(TimeSpan.FromSeconds(communityDoc.Summary.TotalTimeSeconds)),
-                communityDoc.Subject,
+                communitySet.AuthorId,
+                labels.EditedLabel(communitySet.PublishedAt),
+                communitySet.AuthorName,
+                communitySet.BuildPhaseKindCounts(),
+                communitySet.ComputeAccuracyRate(),
+                LabelFormatter.DurationLabel(TimeSpan.FromSeconds(communitySet.TotalTimeSeconds)),
+                communitySet.Subject,
                 null,
-                communityDoc.Summary.UseCount,
-                communityDoc.CoverUrl,
+                communitySet.UseCount,
+                communitySet.CoverUrl,
                 communityPhases,
-                PublishedSetId: communityDoc.Id,
-                SourcePrivateSetId: isOwner ? communityDoc.SourcePrivateSetId : null,
-                Version: communityDoc.Version);
+                PublishedSetId: communitySet.Id,
+                SourcePrivateSetId: isOwner ? communitySet.SourcePrivateSetId : null,
+                Version: communitySet.Version,
+                PublishedVersionsCount: publishedVersionsCount);
         }
 
         throw NotFound();
@@ -398,8 +452,9 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
     }
 
     /// <summary>
-    /// POST /phase-sets/{setId}/publish — publica versão imutável em <c>community_phases</c> (PostgreSQL)
-    /// com deduplicação por hash, e após commit grava o ponteiro ordenado <c>phaseIds[]</c> em <c>community_phase_sets</c> (MongoDB).
+    /// POST /phase-sets/{setId}/publish — publica versão imutável em <c>community_phases</c>,
+    /// <c>community_phase_sets</c> e <c>community_phase_set_phases</c> (PostgreSQL) em uma única
+    /// transação ACID, com deduplicação por hash, e atualiza os ponteiros no rascunho privado (MongoDB).
     /// </summary>
     public async Task<PhaseSetLibraryEntryDto> PublishAsync(string setId, ClaimsPrincipal principal, CancellationToken ct)
     {
@@ -438,7 +493,15 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
                 .ToDictionaryAsync(cp => cp.Id, ct)
             : new Dictionary<Guid, CommunityPhase>();
 
-        var nextVersion = (doc.PublishedVersion ?? 0) + 1;
+        // Versionamento estritamente monotônico mesmo após remoções de versões anteriores.
+        var maxExistingVersion = await db.CommunityPhaseSets
+            .AsNoTracking()
+            .Where(s => s.SourcePrivateSetId == doc.Id)
+            .Select(s => (int?)s.Version)
+            .MaxAsync(ct) ?? 0;
+        var nextVersion = Math.Max(doc.PublishedVersion ?? 0, maxExistingVersion) + 1;
+
+        var now = DateTimeOffset.UtcNow;
         var phaseIds = new List<Guid>(ordered.Count);
 
         for (var i = 0; i < ordered.Count; i++)
@@ -480,7 +543,7 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
                 ContentJson = content.ToJson(),
                 ContentHash = hash,
                 Status = CommunityResourceStatus.Published,
-                PublishedAt = DateTimeOffset.UtcNow,
+                PublishedAt = now,
             };
 
             db.CommunityPhases.Add(newPhase);
@@ -489,9 +552,7 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
             phaseIds.Add(newPhase.Id);
         }
 
-        await db.SaveChangesAsync(ct);
-
-        var publishedDoc = new CommunityPhaseSetDocument
+        var publishedSet = new CommunityPhaseSet
         {
             Id = Guid.CreateVersion7(),
             SourcePrivateSetId = doc.Id,
@@ -502,22 +563,181 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
             Subject = doc.Subject,
             CoverUrl = doc.CoverUrl,
             Status = CommunityResourceStatus.Published,
-            PublishedAt = DateTime.UtcNow,
-            PhaseIds = phaseIds,
-            Summary = ComputeSummary(ordered, useCount: 0, submissionsCount: 0, correctSubmissionsCount: 0),
+            PublishedAt = now,
         };
+        publishedSet.ApplySummaryFromPhases([.. ordered.Select(p => (p.Kind, p.TimeSeconds))]);
 
-        await store.InsertCommunitySetAsync(publishedDoc, ct);
+        for (var i = 0; i < phaseIds.Count; i++)
+        {
+            publishedSet.Phases.Add(new CommunityPhaseSetPhase
+            {
+                CommunityPhaseSetId = publishedSet.Id,
+                CommunityPhaseId = phaseIds[i],
+                OrderIndex = i,
+            });
+        }
 
-        doc.PublishedSetId = publishedDoc.Id;
+        db.CommunityPhaseSets.Add(publishedSet);
+        await db.SaveChangesAsync(ct);
+
+        doc.PublishedSetId = publishedSet.Id;
         doc.PublishedVersion = nextVersion;
         await store.UpsertPrivateSetAsync(doc, ct);
 
-        return ToLibraryEntry(publishedDoc);
+        return ToLibraryEntry(publishedSet);
     }
 
     /// <summary>
-    /// POST /phase-sets/{setId}/copy — resolve <c>phaseIds[]</c> em lote do PostgreSQL (<c>ANY(@phaseIds)</c>)
+    /// DELETE /phase-sets/{setId}/publish?scope=latest|all — remove da comunidade a última versão
+    /// enviada ou todas as versões publicadas da linhagem, marcando como <c>Delisted</c> tanto os
+    /// conjuntos quanto as <c>community_phases</c> do autor que ficarem órfãs. Quem já importou
+    /// possui cópia isolada em <c>private_phase_sets</c> e não é afetado.
+    /// </summary>
+    public async Task<UnpublishPhaseSetResponse> UnpublishAsync(
+        string setId,
+        string? scope,
+        ClaimsPrincipal principal,
+        CancellationToken ct)
+    {
+        var unpublishAll = scope?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "latest" => false,
+            "all" => true,
+            _ => throw Validation("scope deve ser latest ou all."),
+        };
+
+        var userId = principal.GetUserId() ?? throw AccountRequired();
+
+        if (!Guid.TryParse(setId, out var id))
+        {
+            throw NotFound();
+        }
+
+        PrivatePhaseSetDocument? privateDoc = null;
+        List<CommunityPhaseSet> publishedVersions;
+
+        var maybePrivate = await store.GetPrivateSetAsync(id, ct);
+        if (maybePrivate is not null)
+        {
+            if (maybePrivate.OwnerId != userId)
+            {
+                throw NotFound();
+            }
+
+            privateDoc = maybePrivate;
+            publishedVersions = await db.CommunityPhaseSets
+                .Include(s => s.Phases)
+                .Where(s =>
+                    s.SourcePrivateSetId == privateDoc.Id
+                    && s.AuthorId == userId
+                    && s.Status == CommunityResourceStatus.Published)
+                .OrderByDescending(s => s.Version)
+                .ToListAsync(ct);
+        }
+        else
+        {
+            var communitySet = await db.CommunityPhaseSets
+                .Include(s => s.Phases)
+                .FirstOrDefaultAsync(s => s.Id == id && s.Status == CommunityResourceStatus.Published, ct);
+
+            if (communitySet is null || communitySet.AuthorId != userId)
+            {
+                throw NotFound();
+            }
+
+            if (communitySet.SourcePrivateSetId is { } srcId)
+            {
+                var linkedPrivate = await store.GetPrivateSetAsync(srcId, ct);
+                if (linkedPrivate is not null && linkedPrivate.OwnerId == userId)
+                {
+                    privateDoc = linkedPrivate;
+                }
+
+                publishedVersions = await db.CommunityPhaseSets
+                    .Include(s => s.Phases)
+                    .Where(s =>
+                        s.SourcePrivateSetId == srcId
+                        && s.AuthorId == userId
+                        && s.Status == CommunityResourceStatus.Published)
+                    .OrderByDescending(s => s.Version)
+                    .ToListAsync(ct);
+            }
+            else
+            {
+                publishedVersions = [communitySet];
+            }
+        }
+
+        if (publishedVersions.Count is 0)
+        {
+            throw new ApiException(
+                StatusCodes.Status404NotFound,
+                ErrorCodes.PhaseSetNotFound,
+                "Este conjunto nao possui publicacao ativa na comunidade.");
+        }
+
+        var targets = unpublishAll ? publishedVersions : [publishedVersions[0]];
+        var remaining = unpublishAll ? [] : publishedVersions.Skip(1).ToList();
+
+        foreach (var target in targets)
+        {
+            target.Status = CommunityResourceStatus.Delisted;
+        }
+
+        var delistedSetIds = targets.Select(t => t.Id).ToHashSet();
+        var candidatePhaseIds = targets
+            .SelectMany(t => t.Phases.Select(p => p.CommunityPhaseId))
+            .Distinct()
+            .ToList();
+
+        if (candidatePhaseIds.Count > 0)
+        {
+            var stillReferencedPhaseIds = await db.CommunityPhaseSetPhases
+                .AsNoTracking()
+                .Where(link =>
+                    candidatePhaseIds.Contains(link.CommunityPhaseId)
+                    && !delistedSetIds.Contains(link.CommunityPhaseSetId)
+                    && link.CommunityPhaseSet.Status == CommunityResourceStatus.Published)
+                .Select(link => link.CommunityPhaseId)
+                .Distinct()
+                .ToListAsync(ct);
+
+            var orphanPhaseIds = candidatePhaseIds.Except(stillReferencedPhaseIds).ToList();
+            if (orphanPhaseIds.Count > 0)
+            {
+                var orphanPhases = await db.CommunityPhases
+                    .Where(cp =>
+                        orphanPhaseIds.Contains(cp.Id)
+                        && cp.AuthorId == userId
+                        && cp.Status == CommunityResourceStatus.Published)
+                    .ToListAsync(ct);
+
+                foreach (var cp in orphanPhases)
+                {
+                    cp.Status = CommunityResourceStatus.Delisted;
+                }
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        var activeRemaining = remaining.FirstOrDefault();
+        if (privateDoc is not null)
+        {
+            privateDoc.PublishedSetId = activeRemaining?.Id;
+            privateDoc.PublishedVersion = activeRemaining?.Version;
+            await store.UpsertPrivateSetAsync(privateDoc, ct);
+        }
+
+        return new UnpublishPhaseSetResponse(
+            targets.Count,
+            activeRemaining?.Id,
+            activeRemaining?.Version,
+            remaining.Count);
+    }
+
+    /// <summary>
+    /// POST /phase-sets/{setId}/copy — lê o conjunto e suas fases do PostgreSQL em uma única consulta
     /// e cria uma cópia privada editável isolada no MongoDB.
     /// </summary>
     public async Task<PhaseSetDraftResponse> CopyAsync(string setId, ClaimsPrincipal principal, CancellationToken ct)
@@ -530,24 +750,21 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
         }
 
         var now = DateTime.UtcNow;
-        var communityDoc = await store.GetCommunitySetAsync(id, ct);
-        if (communityDoc is { Status: CommunityResourceStatus.Published })
+        var communitySet = await db.CommunityPhaseSets
+            .Include(s => s.Phases)
+            .ThenInclude(p => p.CommunityPhase)
+            .FirstOrDefaultAsync(s => s.Id == id && s.Status == CommunityResourceStatus.Published, ct);
+
+        if (communitySet is not null)
         {
-            var phaseMap = communityDoc.PhaseIds.Count > 0
-                ? await db.CommunityPhases
-                    .AsNoTracking()
-                    .Where(p => communityDoc.PhaseIds.Contains(p.Id))
-                    .ToDictionaryAsync(p => p.Id, ct)
-                : new Dictionary<Guid, CommunityPhase>();
+            var orderedPhases = communitySet.Phases
+                .OrderBy(p => p.OrderIndex)
+                .Select(p => p.CommunityPhase)
+                .ToList();
 
-            var copiedItems = new List<PrivatePhaseItemDocument>(communityDoc.PhaseIds.Count);
-            foreach (var phaseId in communityDoc.PhaseIds)
+            var copiedItems = new List<PrivatePhaseItemDocument>(orderedPhases.Count);
+            foreach (var cp in orderedPhases)
             {
-                if (!phaseMap.TryGetValue(phaseId, out var cp))
-                {
-                    continue;
-                }
-
                 var content = PhaseContent.Parse(cp.ContentJson);
                 copiedItems.Add(new PrivatePhaseItemDocument
                 {
@@ -568,10 +785,10 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
             {
                 Id = Guid.CreateVersion7(),
                 OwnerId = ownerId,
-                Title = communityDoc.Title,
-                Subject = communityDoc.Subject,
+                Title = communitySet.Title,
+                Subject = communitySet.Subject,
                 Folder = null,
-                CoverUrl = communityDoc.CoverUrl,
+                CoverUrl = communitySet.CoverUrl,
                 CreatedAt = now,
                 UpdatedAt = now,
                 Summary = ComputeSummary(copiedItems, useCount: 0, submissionsCount: 0, correctSubmissionsCount: 0),
@@ -579,7 +796,8 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
             };
 
             await store.UpsertPrivateSetAsync(copyFromCommunity, ct);
-            await store.IncrementSetUseCountAsync(communityDoc.Id, isCommunity: true, ct);
+            communitySet.UseCount += 1;
+            await db.SaveChangesAsync(ct);
             await SyncWorkspaceMetadataAsync(ownerId, copyFromCommunity.Subject, copyFromCommunity.Folder, ct);
 
             return ToDraft(copyFromCommunity);
@@ -627,8 +845,8 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
     }
 
     /// <summary>
-    /// Resolve um conjunto (privado do usuário no MongoDB ou publicado na comunidade com lookup em lote
-    /// em <c>community_phases</c>) para copiar para a fila congelada de uma sala.
+    /// Resolve um conjunto (privado do usuário no MongoDB ou publicado na comunidade no PostgreSQL)
+    /// para copiar para a fila congelada de uma sala.
     /// </summary>
     public async Task<ResolvedQueueSet> ResolveSetForQueueAsync(Guid setId, Guid? viewerUserId, CancellationToken ct)
     {
@@ -655,35 +873,28 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
             return new ResolvedQueueSet(privateDoc.Id, privateDoc.Title, IsCommunity: false, resolvedPrivate);
         }
 
-        var communityDoc = await store.GetCommunitySetAsync(setId, ct);
-        if (communityDoc is { Status: CommunityResourceStatus.Published })
+        var communitySet = await db.CommunityPhaseSets
+            .AsNoTracking()
+            .Include(s => s.Phases)
+            .ThenInclude(p => p.CommunityPhase)
+            .FirstOrDefaultAsync(s => s.Id == setId && s.Status == CommunityResourceStatus.Published, ct);
+
+        if (communitySet is not null)
         {
-            var phaseMap = communityDoc.PhaseIds.Count > 0
-                ? await db.CommunityPhases
-                    .AsNoTracking()
-                    .Where(p => communityDoc.PhaseIds.Contains(p.Id))
-                    .ToDictionaryAsync(p => p.Id, ct)
-                : new Dictionary<Guid, CommunityPhase>();
-
-            var resolvedCommunity = new List<ResolvedQueuePhase>(communityDoc.PhaseIds.Count);
-            foreach (var phaseId in communityDoc.PhaseIds)
-            {
-                if (!phaseMap.TryGetValue(phaseId, out var cp))
-                {
-                    continue;
-                }
-
-                resolvedCommunity.Add(new ResolvedQueuePhase(
+            var resolvedCommunity = communitySet.Phases
+                .OrderBy(p => p.OrderIndex)
+                .Select(p => p.CommunityPhase)
+                .Select(cp => new ResolvedQueuePhase(
                     cp.Id,
                     cp.Kind,
                     cp.Name,
                     cp.BasePoints,
                     cp.PointsMultiplier,
                     cp.TimeSeconds,
-                    cp.ContentJson));
-            }
+                    cp.ContentJson))
+                .ToList();
 
-            return new ResolvedQueueSet(communityDoc.Id, communityDoc.Title, IsCommunity: true, resolvedCommunity);
+            return new ResolvedQueueSet(communitySet.Id, communitySet.Title, IsCommunity: true, resolvedCommunity);
         }
 
         throw NotFound();
@@ -874,21 +1085,44 @@ public class PhaseSetService(AppDbContext db, IPhaseSetDocumentStore store, Labe
         doc.CoverUrl,
         doc.PublishedVersion);
 
-    private static PhaseSetLibraryEntryDto ToLibraryEntry(CommunityPhaseSetDocument doc) => new(
-        doc.Id,
-        doc.Title,
-        doc.Summary.PhaseCount,
+    private static PhaseSetLibraryEntryDto ToLibraryEntry(CommunityPhaseSet set) => new(
+        set.Id,
+        set.Title,
+        set.PhaseCount,
         PhaseSetSource.Community,
         null,
-        doc.AuthorName,
-        doc.Summary.PhaseKindCounts,
-        doc.Summary.AccuracyRate,
-        LabelFormatter.DurationLabel(TimeSpan.FromSeconds(doc.Summary.TotalTimeSeconds)),
-        doc.Subject,
+        set.AuthorName,
+        set.BuildPhaseKindCounts(),
+        set.ComputeAccuracyRate(),
+        LabelFormatter.DurationLabel(TimeSpan.FromSeconds(set.TotalTimeSeconds)),
+        set.Subject,
         null,
-        doc.Summary.UseCount,
-        doc.CoverUrl,
-        doc.Version);
+        set.UseCount,
+        set.CoverUrl,
+        set.Version);
+
+    private bool IsNpgsql()
+        => string.Equals(
+            db.Database.ProviderName,
+            "Npgsql.EntityFrameworkCore.PostgreSQL",
+            StringComparison.OrdinalIgnoreCase);
+
+    private IQueryable<CommunityPhaseSet> ApplyTitleSearch(IQueryable<CommunityPhaseSet> query, string? q)
+    {
+        var search = q?.Trim();
+        if (string.IsNullOrEmpty(search))
+        {
+            return query;
+        }
+
+        if (IsNpgsql())
+        {
+            var pattern = $"%{search}%";
+            return query.Where(s => EF.Functions.ILike(s.Title, pattern));
+        }
+
+        return query.Where(s => s.Title.Contains(search, StringComparison.OrdinalIgnoreCase));
+    }
 
     private static DateTimeOffset ToUtcOffset(DateTime utc)
         => new(DateTime.SpecifyKind(utc, DateTimeKind.Utc));

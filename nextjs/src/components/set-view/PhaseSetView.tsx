@@ -24,12 +24,13 @@ import {
   copyPhaseSetAction,
   deletePhaseSetAction,
   publishPhaseSetAction,
+  unpublishPhaseSetAction,
 } from '@/lib/actions/phaseSets';
 import { createRoomAction } from '@/lib/actions/profile';
 import { cssVars } from '@/lib/cssVars';
 import { cx } from '@/lib/cx';
 import { setColor } from '@/lib/setColor';
-import type { DraftPhase, PhaseKind, PhaseSetDetail, User } from '@/lib/types';
+import type { DraftPhase, PhaseKind, PhaseSetDetail, UnpublishScope, User } from '@/lib/types';
 import styles from './PhaseSetView.module.css';
 
 type PrototypeViewMode = 'owner-private' | 'owner-public' | 'visitor-public';
@@ -76,6 +77,7 @@ export function PhaseSetView({ set, user, sampleData = false }: PhaseSetViewProp
   const [viewMode, setViewMode] = useState<PrototypeViewMode>(() => initialViewMode(set));
   const [showAnswers, setShowAnswers] = useState<boolean>(() => set.isOwner);
   const [shareOpen, setShareOpen] = useState(false);
+  const [unpublishOpen, setUnpublishOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [origin, setOrigin] = useState('');
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -83,6 +85,9 @@ export function PhaseSetView({ set, user, sampleData = false }: PhaseSetViewProp
     set.publishedSetId
       ? { setId: set.publishedSetId, version: set.version ?? 1 }
       : null,
+  );
+  const [publishedVersionsCount, setPublishedVersionsCount] = useState<number>(
+    set.publishedVersionsCount ?? (set.publishedSetId ? 1 : 0),
   );
 
   useEffect(() => {
@@ -228,8 +233,9 @@ export function PhaseSetView({ set, user, sampleData = false }: PhaseSetViewProp
     startTransition(async () => {
       try {
         const published = await publishPhaseSetAction(editableSetId);
-        const nextVersion = (publishedMeta?.version ?? set.version ?? 0) + 1;
+        const nextVersion = published.version ?? (publishedMeta?.version ?? set.version ?? 0) + 1;
         setPublishedMeta({ setId: published.id, version: nextVersion });
+        setPublishedVersionsCount((prev) => prev + 1);
         setViewMode('owner-public');
         // Descarta o cache do roteador para que /conjuntos busque a biblioteca
         // de novo (inclusive pelo botão voltar) já com a nova publicação.
@@ -245,6 +251,83 @@ export function PhaseSetView({ set, user, sampleData = false }: PhaseSetViewProp
           title: 'Não foi possível publicar',
           message:
             err instanceof Error ? err.message : 'Verifique se todas as fases estão completas.',
+        });
+      }
+    });
+  }
+
+  function handleUnpublish(scope: UnpublishScope) {
+    if (sampleData) {
+      setUnpublishOpen(false);
+      setShareOpen(false);
+      setPublishedMeta(null);
+      setPublishedVersionsCount(0);
+      setViewMode('owner-private');
+      setToast({
+        tone: 'success',
+        title: 'Protótipo (dados de exemplo)',
+        message:
+          scope === 'all'
+            ? 'Todas as versões publicadas seriam removidas da comunidade.'
+            : 'A última versão publicada seria removida da comunidade.',
+      });
+      return;
+    }
+
+    const targetId = editableSetId ?? set.id;
+    startTransition(async () => {
+      try {
+        const result = await unpublishPhaseSetAction(targetId, scope);
+        setUnpublishOpen(false);
+        setShareOpen(false);
+
+        if (result.activePublishedSetId && result.activePublishedVersion != null) {
+          setPublishedMeta({
+            setId: result.activePublishedSetId,
+            version: result.activePublishedVersion,
+          });
+        } else {
+          setPublishedMeta(null);
+        }
+        setPublishedVersionsCount(result.remainingPublishedVersionsCount);
+
+        const message =
+          scope === 'all'
+            ? 'Todas as versões foram removidas da comunidade.'
+            : result.activePublishedVersion != null
+              ? `Última versão removida. A versão v${result.activePublishedVersion} voltou a ser exibida na comunidade.`
+              : 'Publicação removida da comunidade.';
+
+        // Se o usuário estava visualizando a URL pública que acabou de ser removida,
+        // redireciona para o conjunto privado original (ou para a biblioteca).
+        if (set.visibility === 'public' && result.activePublishedSetId !== set.id) {
+          if (set.sourcePrivateSetId) {
+            router.replace(`/conjunto/${set.sourcePrivateSetId}`);
+          } else {
+            router.push('/conjuntos');
+          }
+          router.refresh();
+          return;
+        }
+
+        if (result.remainingPublishedVersionsCount === 0) {
+          setViewMode('owner-private');
+        }
+        router.refresh();
+        setToast({
+          tone: 'success',
+          title: 'Publicação removida',
+          message,
+        });
+      } catch (err) {
+        setUnpublishOpen(false);
+        setToast({
+          tone: 'danger',
+          title: 'Não foi possível remover publicação',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Erro ao remover a publicação da comunidade.',
         });
       }
     });
@@ -409,7 +492,27 @@ export function PhaseSetView({ set, user, sampleData = false }: PhaseSetViewProp
                           disabled={isPending}
                         >
                           Excluir
-                        </Button></> : <Button variant='secondary' onClick={() => router.replace(`/conjunto/${set.sourcePrivateSetId}`)}>Ir para o conjunto original</Button>
+                        </Button></> : (
+                          <>
+                            {set.sourcePrivateSetId && (
+                              <Button
+                                variant="secondary"
+                                onClick={() => router.replace(`/conjunto/${set.sourcePrivateSetId}`)}
+                                disabled={isPending}
+                              >
+                                Ir para o conjunto original
+                              </Button>
+                            )}
+                            <Button
+                              variant="danger"
+                              icon={<Icon.Close size={16} />}
+                              onClick={() => setUnpublishOpen(true)}
+                              disabled={isPending}
+                            >
+                              Remover publicação
+                            </Button>
+                          </>
+                        )
                       }
                     </>
                   ) : (
@@ -552,10 +655,22 @@ export function PhaseSetView({ set, user, sampleData = false }: PhaseSetViewProp
                   ? 'Publicar nova versão'
                   : 'Publicar na comunidade'}
               </Button>
+              {publishedMeta && (
+                <Button
+                  size="sm"
+                  variant="danger"
+                  icon={<Icon.Close size={15} />}
+                  onClick={() => setUnpublishOpen(true)}
+                  disabled={isPending}
+                >
+                  Remover da comunidade
+                </Button>
+              )}
             </div>
             {publishedMeta && (
               <p className={styles.dialogText}>
-                Versão publicada (v{publishedMeta.version}):{' '}
+                Versão publicada (v{publishedMeta.version}
+                {publishedVersionsCount > 1 ? ` · ${publishedVersionsCount} versões ativas` : ''}):{' '}
                 <Link href={`/conjunto/${publishedMeta.setId}`}>
                   /conjunto/{publishedMeta.setId}
                 </Link>
@@ -584,6 +699,53 @@ export function PhaseSetView({ set, user, sampleData = false }: PhaseSetViewProp
             </div>
           </div>
         </div>
+      </Dialog>
+
+      {/* Modal de confirmação de remoção da comunidade */}
+      <Dialog
+        open={unpublishOpen}
+        title="Remover publicação da comunidade"
+        onClose={() => setUnpublishOpen(false)}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setUnpublishOpen(false)} disabled={isPending}>
+              Cancelar
+            </Button>
+            {publishedVersionsCount > 1 ? (
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={() => handleUnpublish('latest')}
+                  disabled={isPending}
+                >
+                  Remover última versão (v{publishedMeta?.version ?? set.version})
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={() => handleUnpublish('all')}
+                  disabled={isPending}
+                >
+                  Remover todas ({publishedVersionsCount})
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="danger"
+                onClick={() => handleUnpublish('latest')}
+                disabled={isPending}
+              >
+                Remover da comunidade
+              </Button>
+            )}
+          </>
+        }
+      >
+        <p className={styles.dialogText}>
+          {publishedVersionsCount > 1
+            ? `Este conjunto possui ${publishedVersionsCount} versões publicadas na comunidade. Você pode remover apenas a última versão enviada (voltando a exibir a versão anterior) ou remover todas as versões publicadas.`
+            : 'O conjunto deixará de aparecer na comunidade. Seu conjunto privado não será excluído.'}{' '}
+          Quem já importou alguma versão não será afetado.
+        </p>
       </Dialog>
 
       {/* Modal de confirmação de exclusão */}

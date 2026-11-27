@@ -197,6 +197,115 @@ namespace Codex.Api.Data.Migrations
                     b.ToTable("community_phases", (string)null);
                 });
 
+            modelBuilder.Entity("Codex.Api.Domain.Entities.CommunityPhaseSet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AuthorName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("CodeCount")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("CorrectSubmissionsCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("CoverUrl")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<int>("FillCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PhaseCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("QuizCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("SourcePrivateSetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("SubmissionsCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("TextCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<int>("TotalTimeSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("UseCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourcePrivateSetId", "Version")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_community_phase_sets_SourcePrivateSetId_Version");
+
+                    b.HasIndex("AuthorId", "Status", "PublishedAt")
+                        .IsDescending(false, false, true)
+                        .HasDatabaseName("IX_community_phase_sets_AuthorId_Status_PublishedAt");
+
+                    b.HasIndex("Status", "Subject", "PublishedAt")
+                        .IsDescending(false, false, true)
+                        .HasDatabaseName("IX_community_phase_sets_Catalog_Recent");
+
+                    b.HasIndex("Status", "Subject", "UseCount", "PublishedAt")
+                        .IsDescending(false, false, true, true)
+                        .HasDatabaseName("IX_community_phase_sets_Catalog_Popular");
+
+                    b.ToTable("community_phase_sets", (string)null);
+                });
+
+            modelBuilder.Entity("Codex.Api.Domain.Entities.CommunityPhaseSetPhase", b =>
+                {
+                    b.Property<Guid>("CommunityPhaseSetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("OrderIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("CommunityPhaseId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("CommunityPhaseSetId", "OrderIndex");
+
+                    b.HasIndex("CommunityPhaseId")
+                        .HasDatabaseName("IX_community_phase_set_phases_CommunityPhaseId");
+
+                    b.ToTable("community_phase_set_phases", (string)null);
+                });
+
             modelBuilder.Entity("Codex.Api.Domain.Entities.EmailVerificationToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -375,6 +484,36 @@ namespace Codex.Api.Data.Migrations
                     b.Navigation("Author");
                 });
 
+            modelBuilder.Entity("Codex.Api.Domain.Entities.CommunityPhaseSet", b =>
+                {
+                    b.HasOne("Codex.Api.Domain.Entities.User", "Author")
+                        .WithMany("CommunityPhaseSets")
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+                });
+
+            modelBuilder.Entity("Codex.Api.Domain.Entities.CommunityPhaseSetPhase", b =>
+                {
+                    b.HasOne("Codex.Api.Domain.Entities.CommunityPhase", "CommunityPhase")
+                        .WithMany()
+                        .HasForeignKey("CommunityPhaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Codex.Api.Domain.Entities.CommunityPhaseSet", "CommunityPhaseSet")
+                        .WithMany("Phases")
+                        .HasForeignKey("CommunityPhaseSetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CommunityPhase");
+
+                    b.Navigation("CommunityPhaseSet");
+                });
+
             modelBuilder.Entity("Codex.Api.Domain.Entities.EmailVerificationToken", b =>
                 {
                     b.HasOne("Codex.Api.Domain.Entities.User", "User")
@@ -397,9 +536,16 @@ namespace Codex.Api.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Codex.Api.Domain.Entities.CommunityPhaseSet", b =>
+                {
+                    b.Navigation("Phases");
+                });
+
             modelBuilder.Entity("Codex.Api.Domain.Entities.User", b =>
                 {
                     b.Navigation("AiGenerations");
+
+                    b.Navigation("CommunityPhaseSets");
 
                     b.Navigation("CommunityPhases");
 

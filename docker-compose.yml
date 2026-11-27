@@ -91,10 +91,12 @@ services:
       CodexApi__OAuth__Microsoft__ClientSecret: ${OAUTH_MICROSOFT_CLIENT_SECRET:-}
       CodexApi__OAuth__GitHub__ClientId: ${OAUTH_GITHUB_CLIENT_ID:-}
       CodexApi__OAuth__GitHub__ClientSecret: ${OAUTH_GITHUB_CLIENT_SECRET:-}
-      # Envio de e-mail (SMTP via MailKit; vazio = fallback no console em dev).
+      # Envio de e-mail (prioridade: ACS via Connection String -> SMTP via MailKit -> console em dev).
       CodexApi__Email__AppBaseUrl: ${APP_BASE_URL:-${OAUTH_REDIRECT_BASE_URL:-http://localhost:3000}}
       CodexApi__Email__FromEmail: ${EMAIL_FROM_ADDRESS:-no-reply@playcodex.com.br}
       CodexApi__Email__FromName: ${EMAIL_FROM_NAME:-Codex}
+      CodexApi__Email__Acs__ConnectionString: ${ACS_EMAIL_CONNECTION_STRING:-}
+      CodexApi__Email__Acs__WaitForCompletion: ${ACS_EMAIL_WAIT_FOR_COMPLETION:-false}
       CodexApi__Email__Smtp__Host: ${SMTP_HOST:-}
       CodexApi__Email__Smtp__Port: ${SMTP_PORT:-587}
       CodexApi__Email__Smtp__Username: ${SMTP_USERNAME:-}

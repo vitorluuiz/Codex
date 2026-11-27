@@ -69,6 +69,14 @@ public static class PhaseSetEndpoints
             return Results.Created($"/phase-sets/{setId}", published);
         });
 
+        group.MapDelete("/{setId}/publish", async (
+                string setId,
+                string? scope,
+                ClaimsPrincipal principal,
+                PhaseSetService sets,
+                CancellationToken ct)
+            => Results.Ok(await sets.UnpublishAsync(setId, scope, principal, ct)));
+
         group.MapPost("/{setId}/copy", async (string setId, ClaimsPrincipal principal, PhaseSetService sets, CancellationToken ct) =>
         {
             var copy = await sets.CopyAsync(setId, principal, ct);

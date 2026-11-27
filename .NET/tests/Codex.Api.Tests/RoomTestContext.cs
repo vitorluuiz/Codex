@@ -205,10 +205,9 @@ public class RoomTestContext
                 Db.CommunityPhases.Add(cp);
             }
 
-            Db.SaveChanges();
-
             var privateSetId = Guid.CreateVersion7();
-            var communitySet = new CommunityPhaseSetDocument
+            var publishedAt = new DateTimeOffset(timestamp, TimeSpan.Zero);
+            var communitySet = new CommunityPhaseSet
             {
                 SourcePrivateSetId = privateSetId,
                 AuthorId = owner.Id,
@@ -216,12 +215,21 @@ public class RoomTestContext
                 Title = title,
                 Subject = "Geral",
                 Status = CommunityResourceStatus.Published,
-                PublishedAt = timestamp,
-                PhaseIds = communityPhases.Select(p => p.Id).ToList(),
-                Summary = PhaseSetSummarySubdocument.Compute(
-                    communityPhases.Select(p => (p.Kind, p.TimeSeconds)).ToList()),
+                PublishedAt = publishedAt,
             };
-            PhaseSetDocuments.InsertCommunitySetAsync(communitySet, CancellationToken.None).GetAwaiter().GetResult();
+            communitySet.ApplySummaryFromPhases(communityPhases.Select(p => (p.Kind, p.TimeSeconds)).ToList());
+            for (var i = 0; i < communityPhases.Count; i++)
+            {
+                communitySet.Phases.Add(new CommunityPhaseSetPhase
+                {
+                    CommunityPhaseSetId = communitySet.Id,
+                    CommunityPhaseId = communityPhases[i].Id,
+                    OrderIndex = i,
+                });
+            }
+
+            Db.CommunityPhaseSets.Add(communitySet);
+            Db.SaveChanges();
 
             var backingContentDoc = PhaseContentHasher.FromContent(incompleteContent);
             var backingPhases = communityPhases.Select((cp, idx) => new PrivatePhaseItemDocument

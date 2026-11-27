@@ -13,7 +13,21 @@ public sealed class EmailOptions
     public int VerificationTokenLifetimeHours { get; set; } = 24;
     public int ResendCooldownSeconds { get; set; } = 60;
 
+    public AcsEmailOptions Acs { get; set; } = new();
     public SmtpOptions Smtp { get; set; } = new();
+}
+
+public sealed class AcsEmailOptions
+{
+    public string ConnectionString { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Quando false (padrao), usa WaitUntil.Started e retorna assim que o ACS enfileira o envio.
+    /// Quando true, aguarda o polling ate a conclusao no ACS.
+    /// </summary>
+    public bool WaitForCompletion { get; set; }
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(ConnectionString);
 }
 
 public sealed class SmtpOptions

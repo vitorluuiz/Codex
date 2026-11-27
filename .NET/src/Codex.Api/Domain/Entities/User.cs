@@ -26,6 +26,7 @@ public class User
 
     public ICollection<UserIdentity> Identities { get; init; } = [];
     public ICollection<CommunityPhase> CommunityPhases { get; init; } = [];
+    public ICollection<CommunityPhaseSet> CommunityPhaseSets { get; init; } = [];
     public ICollection<AiGeneration> AiGenerations { get; init; } = [];
     public ICollection<EmailVerificationToken> EmailVerificationTokens { get; init; } = [];
 }
