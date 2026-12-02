@@ -20,9 +20,13 @@ public class User
     /// </summary>
     public Audience Audience { get; set; } = Audience.Teacher;
 
+    public DateTimeOffset? EmailVerifiedAt { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 
     public ICollection<UserIdentity> Identities { get; init; } = [];
     public ICollection<CommunityPhase> CommunityPhases { get; init; } = [];
+    public ICollection<CommunityPhaseSet> CommunityPhaseSets { get; init; } = [];
     public ICollection<AiGeneration> AiGenerations { get; init; } = [];
+    public ICollection<EmailVerificationToken> EmailVerificationTokens { get; init; } = [];
 }

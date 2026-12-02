@@ -34,6 +34,7 @@ interface SetCardProps {
   /** `true` enquanto a barra de seleção em massa está ligada. */
   onStartRoom: () => void;
   onPublish?: () => void;
+  onUnpublish?: () => void;
   onCopy?: () => void;
   onDelete: () => void;
 }
@@ -42,6 +43,7 @@ export function SetCard({
   set,
   onStartRoom,
   onPublish,
+  onUnpublish,
   onCopy,
   onDelete,
 }: SetCardProps) {
@@ -61,6 +63,9 @@ export function SetCard({
       { label: 'Iniciar sala com este conjunto', icon: <Icon.Power size={16} />, onSelect: onStartRoom },
       { label: 'Editar conjunto', icon: <Icon.Pencil size={16} />, onSelect: () => router.push(editHref) },
       { label: 'Compartilhar', icon: <Icon.Globe size={16} />, onSelect: onPublish },
+      ...(onUnpublish
+        ? [{ label: 'Remover da comunidade', icon: <Icon.Close size={16} />, onSelect: onUnpublish, danger: true }]
+        : []),
       { label: 'Exportar', icon: <Icon.Download size={16} /> },
       { label: 'Excluir', icon: <Icon.Close size={16} />, onSelect: onDelete, danger: true },
     ]

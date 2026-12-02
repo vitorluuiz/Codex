@@ -50,7 +50,18 @@ public record PhaseSetDetailResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     Guid? SourcePrivateSetId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    int? Version = null);
+    int? Version = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    int? PublishedVersionsCount = null);
+
+/// <summary>
+/// Resultado de <c>DELETE /phase-sets/{setId}/publish?scope=latest|all</c>.
+/// </summary>
+public record UnpublishPhaseSetResponse(
+    int RemovedCount,
+    Guid? ActivePublishedSetId,
+    int? ActivePublishedVersion,
+    int RemainingPublishedVersionsCount);
 
 /// <summary>
 /// Resposta de <c>GET /phase-sets/owned</c>: conjuntos privados do usuário e os metadados do workspace
@@ -64,7 +75,7 @@ public record OwnedPhaseSetListResponse(
 
 /// <summary>
 /// Resposta de <c>GET /phase-sets/community</c>: conjuntos publicados na comunidade (versão mais recente
-/// de cada um), lidos exclusivamente de <c>community_phase_sets</c> no MongoDB.
+/// de cada um), lidos exclusivamente de <c>community_phase_sets</c> no PostgreSQL.
 /// </summary>
 public record CommunityPhaseSetSearchResponse(
     IReadOnlyList<PhaseSetLibraryEntryDto> Sets);

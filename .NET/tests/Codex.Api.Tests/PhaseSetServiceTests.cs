@@ -162,7 +162,7 @@ public class PhaseSetServiceTests
         var draft = await ctx.PhaseSets.CreateAsync(new SavePhaseSetRequest("Frações", []), ctx.AsLeader, Ct);
 
         Assert.NotNull(await ctx.PhaseSetDocuments.GetPrivateSetAsync(draft.Id, Ct));
-        Assert.Null(await ctx.PhaseSetDocuments.GetCommunitySetAsync(draft.Id, Ct));
+        Assert.Null(await ctx.Db.CommunityPhaseSets.FindAsync([draft.Id], Ct));
     }
 
     [Fact]
@@ -535,7 +535,7 @@ public class PhaseSetServiceTests
         await Assert.ThrowsAsync<ApiException>(() => ctx.PhaseSets.RenameAsync(id, new RenamePhaseSetRequest("Sequestrado"), ctx.AsLeader, Ct));
         await Assert.ThrowsAsync<ApiException>(() => ctx.PhaseSets.DeleteAsync(id, ctx.AsLeader, Ct));
 
-        Assert.Equal("Álgebra para o ENEM", (await ctx.PhaseSetDocuments.GetCommunitySetAsync(set.Id, Ct))!.Title);
+        Assert.Equal("Álgebra para o ENEM", (await ctx.Db.CommunityPhaseSets.FindAsync([set.Id], Ct))!.Title);
     }
 
     [Fact]
@@ -832,17 +832,20 @@ public class PhaseSetServiceTests
 
         var communityRows = await ctx.Db.CommunityPhases.ToListAsync(Ct);
         Assert.Equal(2, communityRows.Count);
-        var communitySet = await ctx.PhaseSetDocuments.GetCommunitySetAsync(published.Id, Ct);
+        var communitySet = await ctx.Db.CommunityPhaseSets
+            .Include(s => s.Phases)
+            .SingleOrDefaultAsync(s => s.Id == published.Id, Ct);
         Assert.NotNull(communitySet);
-        Assert.Equal(2, communitySet.PhaseIds.Count);
+        var orderedPhaseIds = communitySet.Phases.OrderBy(p => p.OrderIndex).Select(p => p.CommunityPhaseId).ToList();
+        Assert.Equal(2, orderedPhaseIds.Count);
         Assert.Equal(
             ["Fase A", "Fase B"],
-            communitySet.PhaseIds.Select(id => communityRows.Single(r => r.Id == id).Name));
+            orderedPhaseIds.Select(id => communityRows.Single(r => r.Id == id).Name));
 
         var other = ctx.AddUser("Prof. Marcos", "marcos@escola.br");
         var copied = await ctx.PhaseSets.CopyAsync(published.Id.ToString(), RoomTestContext.AsUser(other.Id), Ct);
-        Assert.Equal(communitySet.PhaseIds[0], copied.Phases[0].OriginCommunityPhaseId);
-        Assert.Equal(communitySet.PhaseIds[1], copied.Phases[1].OriginCommunityPhaseId);
+        Assert.Equal(orderedPhaseIds[0], copied.Phases[0].OriginCommunityPhaseId);
+        Assert.Equal(orderedPhaseIds[1], copied.Phases[1].OriginCommunityPhaseId);
 
         await ctx.PhaseSets.ReplaceDraftAsync(
             copied.Id.ToString(),
@@ -854,10 +857,13 @@ public class PhaseSetServiceTests
             Ct);
 
         var republished = await ctx.PhaseSets.PublishAsync(copied.Id.ToString(), RoomTestContext.AsUser(other.Id), Ct);
-        var secondCommunitySet = await ctx.PhaseSetDocuments.GetCommunitySetAsync(republished.Id, Ct);
+        var secondCommunitySet = await ctx.Db.CommunityPhaseSets
+            .Include(s => s.Phases)
+            .SingleOrDefaultAsync(s => s.Id == republished.Id, Ct);
         Assert.NotNull(secondCommunitySet);
-        Assert.Equal(communitySet.PhaseIds[0], secondCommunitySet.PhaseIds[0]);
-        Assert.NotEqual(communitySet.PhaseIds[1], secondCommunitySet.PhaseIds[1]);
+        var secondOrderedPhaseIds = secondCommunitySet.Phases.OrderBy(p => p.OrderIndex).Select(p => p.CommunityPhaseId).ToList();
+        Assert.Equal(orderedPhaseIds[0], secondOrderedPhaseIds[0]);
+        Assert.NotEqual(orderedPhaseIds[1], secondOrderedPhaseIds[1]);
         Assert.Equal(3, await ctx.Db.CommunityPhases.CountAsync(Ct));
     }
 
@@ -887,10 +893,13 @@ public class PhaseSetServiceTests
             RoomTestContext.AsUser(other.Id),
             Ct);
 
-        var originalSet = await ctx.PhaseSetDocuments.GetCommunitySetAsync(published.Id, Ct);
+        var originalSet = await ctx.Db.CommunityPhaseSets
+            .Include(s => s.Phases)
+            .SingleOrDefaultAsync(s => s.Id == published.Id, Ct);
         Assert.NotNull(originalSet);
         Assert.Equal("Original", originalSet.Title);
-        var firstCommunityPhase = await ctx.Db.CommunityPhases.SingleAsync(p => p.Id == originalSet.PhaseIds[0], Ct);
+        var firstPhaseId = originalSet.Phases.OrderBy(p => p.OrderIndex).First().CommunityPhaseId;
+        var firstCommunityPhase = await ctx.Db.CommunityPhases.SingleAsync(p => p.Id == firstPhaseId, Ct);
         Assert.Equal("Qual fração é equivalente a 2/3?", PhaseContent.Parse(firstCommunityPhase.ContentJson).Question);
     }
 
@@ -907,7 +916,7 @@ public class PhaseSetServiceTests
         await ctx.PhaseSets.DeleteAsync(draft.Id.ToString(), ctx.AsLeader, Ct);
 
         Assert.Null(await ctx.PhaseSetDocuments.GetPrivateSetAsync(draft.Id, Ct));
-        Assert.NotNull(await ctx.PhaseSetDocuments.GetCommunitySetAsync(published.Id, Ct));
+        Assert.NotNull(await ctx.Db.CommunityPhaseSets.FindAsync([published.Id], Ct));
         Assert.Single(await ctx.Db.CommunityPhases.ToListAsync(Ct));
     }
 
@@ -1000,6 +1009,154 @@ public class PhaseSetServiceTests
         Assert.Equal(draft.Id, ownerDetail.SourcePrivateSetId);
         Assert.Equal(published.Id, ownerDetail.PublishedSetId);
         Assert.Equal(1, ownerDetail.Version);
+        Assert.Equal(1, ownerDetail.PublishedVersionsCount);
+    }
+
+    /* ---------------------------------------------------------------- */
+    /* DELETE /phase-sets/{setId}/publish?scope=latest|all              */
+    /* ---------------------------------------------------------------- */
+
+    [Fact]
+    public async Task UnpublishAsync_latest_removes_only_publication_and_delists_orphan_community_phases()
+    {
+        var ctx = new RoomTestContext();
+        var draft = await ctx.PhaseSets.CreateAsync(
+            new SavePhaseSetRequest("Conjunto Único", [Quiz(id: "d1", name: "Quiz 1"), Fill(id: "d2", name: "Fill 2")]),
+            ctx.AsLeader,
+            Ct);
+        var published = await ctx.PhaseSets.PublishAsync(draft.Id.ToString(), ctx.AsLeader, Ct);
+
+        var result = await ctx.PhaseSets.UnpublishAsync(draft.Id.ToString(), "latest", ctx.AsLeader, Ct);
+
+        Assert.Equal(1, result.RemovedCount);
+        Assert.Null(result.ActivePublishedSetId);
+        Assert.Null(result.ActivePublishedVersion);
+        Assert.Equal(0, result.RemainingPublishedVersionsCount);
+
+        Assert.Empty((await ctx.PhaseSets.SearchCommunityAsync(null, null, null, null, Ct)).Sets);
+        Assert.Empty((await ctx.CommunityPhases.SearchAsync(null, null, null, null, null, null, Ct)).Items);
+
+        var delistedSet = await ctx.Db.CommunityPhaseSets.SingleAsync(s => s.Id == published.Id, Ct);
+        Assert.Equal(CommunityResourceStatus.Delisted, delistedSet.Status);
+        Assert.All(await ctx.Db.CommunityPhases.ToListAsync(Ct), cp => Assert.Equal(CommunityResourceStatus.Delisted, cp.Status));
+
+        var privateDoc = await ctx.PhaseSetDocuments.GetPrivateSetAsync(draft.Id, Ct);
+        Assert.NotNull(privateDoc);
+        Assert.Null(privateDoc.PublishedSetId);
+        Assert.Null(privateDoc.PublishedVersion);
+    }
+
+    [Fact]
+    public async Task UnpublishAsync_latest_with_multiple_versions_reverts_to_previous_and_keeps_shared_phases_published()
+    {
+        var ctx = new RoomTestContext();
+        var draft = await ctx.PhaseSets.CreateAsync(
+            new SavePhaseSetRequest("Versionado", [Quiz(id: "d1", name: "Fase Comum"), Fill(id: "d2", name: "Fase V1")]),
+            ctx.AsLeader,
+            Ct);
+        var v1 = await ctx.PhaseSets.PublishAsync(draft.Id.ToString(), ctx.AsLeader, Ct);
+
+        // Recarrega o draft (agora com OriginCommunityPhaseId preenchido) e altera só a segunda fase para v2.
+        var reloaded = await ctx.PhaseSets.GetDraftAsync(draft.Id.ToString(), ctx.AsLeader, Ct);
+        await ctx.PhaseSets.ReplaceDraftAsync(
+            draft.Id.ToString(),
+            new SavePhaseSetRequest(
+                "Versionado v2",
+                [reloaded.Phases[0], reloaded.Phases[1] with { Name = "Fase V2 Exclusiva" }]),
+            ctx.AsLeader,
+            Ct);
+        var v2 = await ctx.PhaseSets.PublishAsync(draft.Id.ToString(), ctx.AsLeader, Ct);
+        Assert.Equal(2, v2.Version);
+
+        // Remove apenas a última versão (v2).
+        var result = await ctx.PhaseSets.UnpublishAsync(draft.Id.ToString(), "latest", ctx.AsLeader, Ct);
+
+        Assert.Equal(1, result.RemovedCount);
+        Assert.Equal(v1.Id, result.ActivePublishedSetId);
+        Assert.Equal(1, result.ActivePublishedVersion);
+        Assert.Equal(1, result.RemainingPublishedVersionsCount);
+
+        // A comunidade volta a exibir v1.
+        var community = await ctx.PhaseSets.SearchCommunityAsync(null, null, null, null, Ct);
+        var visible = Assert.Single(community.Sets);
+        Assert.Equal(v1.Id, visible.Id);
+        Assert.Equal(1, visible.Version);
+
+        // Fase compartilhada e fase de v1 continuam Published; fase exclusiva de v2 vira Delisted.
+        var phasesByName = (await ctx.Db.CommunityPhases.ToListAsync(Ct)).ToDictionary(p => p.Name);
+        Assert.Equal(CommunityResourceStatus.Published, phasesByName["Fase Comum"].Status);
+        Assert.Equal(CommunityResourceStatus.Published, phasesByName["Fase V1"].Status);
+        Assert.Equal(CommunityResourceStatus.Delisted, phasesByName["Fase V2 Exclusiva"].Status);
+
+        // Republicar após remover v2 gera v3 (versionamento monotônico).
+        var v3 = await ctx.PhaseSets.PublishAsync(draft.Id.ToString(), ctx.AsLeader, Ct);
+        Assert.Equal(3, v3.Version);
+    }
+
+    [Fact]
+    public async Task UnpublishAsync_all_removes_every_version_and_does_not_affect_existing_imports()
+    {
+        var ctx = new RoomTestContext();
+        var draft = await ctx.PhaseSets.CreateAsync(
+            new SavePhaseSetRequest("Para Importar", [Quiz(id: "d1", name: "Q1"), Text(id: "d2")]),
+            ctx.AsLeader,
+            Ct);
+        var v1 = await ctx.PhaseSets.PublishAsync(draft.Id.ToString(), ctx.AsLeader, Ct);
+
+        var reloaded = await ctx.PhaseSets.GetDraftAsync(draft.Id.ToString(), ctx.AsLeader, Ct);
+        await ctx.PhaseSets.ReplaceDraftAsync(
+            draft.Id.ToString(),
+            new SavePhaseSetRequest(
+                "Para Importar v2",
+                [reloaded.Phases[0] with { Name = "Q1 v2" }, reloaded.Phases[1]]),
+            ctx.AsLeader,
+            Ct);
+        var v2 = await ctx.PhaseSets.PublishAsync(draft.Id.ToString(), ctx.AsLeader, Ct);
+
+        // Outro usuário importa v1 e v2 antes da remoção.
+        var importer = ctx.AddUser("Prof. Ana", "ana@escola.br");
+        var importedV1 = await ctx.PhaseSets.CopyAsync(v1.Id.ToString(), RoomTestContext.AsUser(importer.Id), Ct);
+        var importedV2 = await ctx.PhaseSets.CopyAsync(v2.Id.ToString(), RoomTestContext.AsUser(importer.Id), Ct);
+
+        // Autor remove todas as versões da comunidade.
+        var result = await ctx.PhaseSets.UnpublishAsync(draft.Id.ToString(), "all", ctx.AsLeader, Ct);
+
+        Assert.Equal(2, result.RemovedCount);
+        Assert.Null(result.ActivePublishedSetId);
+        Assert.Null(result.ActivePublishedVersion);
+        Assert.Equal(0, result.RemainingPublishedVersionsCount);
+        Assert.Empty((await ctx.PhaseSets.SearchCommunityAsync(null, null, null, null, Ct)).Sets);
+        Assert.All(await ctx.Db.CommunityPhases.ToListAsync(Ct), cp => Assert.Equal(CommunityResourceStatus.Delisted, cp.Status));
+
+        // Quem já importou continua com suas cópias intactas e prontas para abrir/jogar.
+        var detailV1 = await ctx.PhaseSets.GetDetailAsync(importedV1.Id.ToString(), RoomTestContext.AsUser(importer.Id), Ct);
+        var detailV2 = await ctx.PhaseSets.GetDetailAsync(importedV2.Id.ToString(), RoomTestContext.AsUser(importer.Id), Ct);
+        Assert.Equal(["Q1", "Explique com suas palavras"], detailV1.Phases.Select(p => p.Name));
+        Assert.Equal(["Q1 v2", "Explique com suas palavras"], detailV2.Phases.Select(p => p.Name));
+
+        var resolved = await ctx.PhaseSets.ResolveSetForQueueAsync(importedV2.Id, importer.Id, Ct);
+        Assert.Equal(2, resolved.Phases.Count);
+    }
+
+    [Fact]
+    public async Task UnpublishAsync_works_by_community_set_id_after_private_deleted_and_rejects_other_users()
+    {
+        var ctx = new RoomTestContext();
+        var draft = await ctx.PhaseSets.CreateAsync(
+            new SavePhaseSetRequest("Público Órfão", [Quiz()]),
+            ctx.AsLeader,
+            Ct);
+        var published = await ctx.PhaseSets.PublishAsync(draft.Id.ToString(), ctx.AsLeader, Ct);
+        await ctx.PhaseSets.DeleteAsync(draft.Id.ToString(), ctx.AsLeader, Ct);
+
+        var other = ctx.AddUser("Prof. Marcos", "marcos@escola.br");
+        var ex = await Assert.ThrowsAsync<ApiException>(
+            () => ctx.PhaseSets.UnpublishAsync(published.Id.ToString(), "all", RoomTestContext.AsUser(other.Id), Ct));
+        Assert.Equal(ErrorCodes.PhaseSetNotFound, ex.Code);
+
+        var result = await ctx.PhaseSets.UnpublishAsync(published.Id.ToString(), "latest", ctx.AsLeader, Ct);
+        Assert.Equal(1, result.RemovedCount);
+        Assert.Empty((await ctx.PhaseSets.SearchCommunityAsync(null, null, null, null, Ct)).Sets);
     }
 
     /* ---------------------------------------------------------------- */

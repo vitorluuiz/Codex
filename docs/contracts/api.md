@@ -42,10 +42,13 @@ Todas as respostas de erro seguem o formato padronizado com código estável:
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Carga de requisição inválida, campos ausentes ou fora das regras |
 | 400 | `OAUTH_STATE_INVALID` | Estado OAuth expirado, adulterado ou de outro provedor |
+| 400 | `VERIFICATION_TOKEN_INVALID` | Link de confirmação de e-mail inválido ou já utilizado |
 | 401 | `INVALID_CREDENTIALS` | E-mail ou senha incorretos |
 | 401 | `INVALID_SERVICE_TOKEN` | Cabeçalho `x-service-token` inválido |
 | 403 | `ACCOUNT_REQUIRED` | Ação restrita a contas cadastradas (sala exige conta ou criação de sala) |
+| 403 | `EMAIL_NOT_VERIFIED` | Tentativa de login com e-mail ainda não confirmado |
 | 403 | `NOT_ROOM_LEADER` | Rota de gestão da sala chamada por quem não é o líder |
+| 410 | `VERIFICATION_TOKEN_EXPIRED` | Link de confirmação de e-mail expirado |
 | 404 | `ROOM_NOT_FOUND` | Código de sala inexistente, expirado ou inválido |
 | 404 | `USER_NOT_FOUND` | Perfil de usuário não localizado |
 | 404 | `PHASE_SET_NOT_FOUND` | Conjunto de fases inexistente ou pertencente a outro autor |
@@ -158,20 +161,45 @@ Retorna os dados da sessão corrente a partir do cookie/token.
 *Caso anônimo:* `user`, `participantId` e `roomCode` retornam `null`.
 
 #### `POST /auth/signup`
-Cria nova conta com e-mail e senha.
+Cria nova conta pendente de validação com e-mail (normalizado para caixa baixa) e senha, e envia e-mail de confirmação.
+* **Política de senha (apenas cadastro):** 12 a 32 caracteres, contendo ao menos uma letra minúscula e uma letra maiúscula. O `POST /auth/login` não aplica essa política para não bloquear contas legadas.
 * **Corpo:**
 ```json
 {
   "name": "Marina Duarte",
   "email": "marina@codex.app",
-  "password": "senhaForte123!"
+  "password": "senhaForte123!",
+  "redirectTo": "/perfil"
 }
 ```
-* **Resposta `200`:** `{ "token": "...", "expiresIn": 43200, "user": { ... } }`
+* **Resposta `200`:** `{ "requiresEmailVerification": true, "email": "marina@codex.app" }`
 * **Erros:** `409 EMAIL_ALREADY_USED`, `400 VALIDATION_ERROR`.
 
+#### `POST /auth/email-verification/inspect`
+Consulta o estado de um link de confirmação sem consumi-lo.
+* **Corpo:** `{ "token": "..." }`
+* **Resposta `200`:** `{ "status": "valid" | "expired" | "already_accepted" | "already_rejected" | "invalid", "purpose": "signup" | "email_change" | null, "email": "...", "userName": "...", "expiresAt": "..." }`
+
+#### `POST /auth/email-verification/accept`
+Valida o e-mail (no cadastro ou na troca de e-mail) e emite uma sessão autenticada.
+* **Corpo:** `{ "token": "..." }`
+* **Resposta `200`:** `{ "purpose": "signup" | "email_change", "token": "...", "expiresIn": 43200, "user": { ... }, "redirectTo": "/perfil" }`
+* **Erros:** `400 VERIFICATION_TOKEN_INVALID`, `410 VERIFICATION_TOKEN_EXPIRED`, `409 EMAIL_TAKEN`.
+
+#### `POST /auth/email-verification/reject`
+Recusa a validação. No cadastro, remove a conta não verificada; na troca de e-mail, cancela a solicitação preservando o e-mail atual.
+* **Corpo:** `{ "token": "..." }`
+* **Resposta `200`:** `{ "purpose": "signup" | "email_change", "message": "..." }`
+* **Erros:** `400 VERIFICATION_TOKEN_INVALID`, `410 VERIFICATION_TOKEN_EXPIRED`.
+
+#### `POST /auth/email-verification/resend`
+Reenvia o e-mail de confirmação para um cadastro ainda não validado (com cooldown de 60s).
+* **Corpo:** `{ "email": "marina@codex.app" }`
+* **Resposta `200`:** `{ "message": "..." }`
+* **Erros:** `400 VALIDATION_ERROR`, `429 RATE_LIMITED`.
+
 #### `POST /auth/login`
-Autentica usuário com e-mail e senha.
+Autentica usuário com e-mail (normalizado para caixa baixa) e senha.
 * **Corpo:**
 ```json
 {
@@ -182,7 +210,7 @@ Autentica usuário com e-mail e senha.
 ```
 * **Resposta `200`:** `{ "token": "...", "expiresIn": 2592000, "user": { ... } }`
 * `expiresIn`: 30 dias (2592000s) com `rememberMe: true`; 12 horas (43200s) com `false`.
-* **Erros:** `401 INVALID_CREDENTIALS`.
+* **Erros:** `401 INVALID_CREDENTIALS`, `403 EMAIL_NOT_VERIFIED`.
 
 #### `POST /auth/oauth/{provider}/authorize`
 Gera URL de autorização para provedor externo (`google`, `microsoft`, `github`).
@@ -201,7 +229,7 @@ Encerra a sessão no cliente.
 * **Resposta:** `204 No Content`.
 
 #### `PATCH /users/me`
-Atualiza dados cadastrais do usuário autenticado.
+Atualiza dados cadastrais do usuário autenticado. Alterações de `email` são normalizadas para caixa baixa e exigem confirmação via link enviado ao novo endereço (o e-mail atual é mantido até o aceite, e o novo aparece em `pendingEmail`).
 * **Corpo:**
 ```json
 {
@@ -210,7 +238,7 @@ Atualiza dados cadastrais do usuário autenticado.
   "avatarIndex": 3
 }
 ```
-* **Resposta `200`:** Objeto `User` atualizado.
+* **Resposta `200`:** Objeto `User` atualizado (com `pendingEmail` quando houver troca pendente).
 * **Erros:** `401`, `409 EMAIL_TAKEN`, `400 VALIDATION_ERROR`.
 
 #### `GET /users/{userId}/profile`
@@ -332,7 +360,7 @@ Encerra a sala e desconecta os participantes (apenas líder).
 ### 3.4 Conjuntos de Fases, Comunidade e Autoria
 
 #### `GET /phase-sets?scope=owned|community&q={termo}`
-Busca conjuntos para o seletor de sala. Retorna resumos (`PhaseSetSummary[]`) com contagem de fases e títulos, lendo exclusivamente de `private_phase_sets` (`scope=owned`) ou `community_phase_sets` (`scope=community`) no MongoDB.
+Busca conjuntos para o seletor de sala. Retorna resumos (`PhaseSetSummary[]`) com contagem de fases e títulos, lendo `private_phase_sets` no MongoDB (`scope=owned`) ou `community_phase_sets` no PostgreSQL (`scope=community`).
 
 #### `GET /phase-sets/owned`
 Retorna os conjuntos privados do usuário e os metadados do workspace (disciplinas, pastas e capa) para a aba "Meus conjuntos" da tela `/conjuntos` em uma leitura exclusiva no MongoDB (`user_workspaces` e `private_phase_sets` com projeção `{ phases: 0 }`).
@@ -363,7 +391,7 @@ Retorna os conjuntos privados do usuário e os metadados do workspace (disciplin
 ```
 
 #### `GET /phase-sets/community?q={termo}&subject={disciplina}&kind={tipo}&sort=recent|popular`
-Busca conjuntos publicados na comunidade para a aba "Comunidade" da tela `/conjuntos`. Retorna a versão mais recente de cada conjunto publicado (inclusive do próprio usuário), lendo exclusivamente de `community_phase_sets` no MongoDB.
+Busca conjuntos publicados na comunidade para a aba "Comunidade" da tela `/conjuntos`. Retorna a versão mais recente ativa de cada conjunto publicado (inclusive do próprio usuário), lendo exclusivamente da tabela `community_phase_sets` no PostgreSQL (sem JOIN na tabela N:N).
 * **Resposta `200`:**
 ```json
 {
@@ -431,13 +459,23 @@ Exclui o conjunto privado de `private_phase_sets`. Não afeta partidas passadas 
 Publica uma versão imutável do conjunto privado na comunidade.
 * **Comportamento:**
   * Para cada fase do conjunto privado: se possuir `originCommunityPhaseId` e seu `contentHash` canônico for idêntico ao da fase original em `community_phases`, reutiliza o UUID existente; caso contrário (fase inédita ou cópia modificada), insere um novo registro imutável em `community_phases` (PostgreSQL).
-  * Após commit no PostgreSQL, grava o conjunto público imutável em `community_phase_sets` (MongoDB) com `phaseIds[]` ordenado e `summary` pré-calculado, incrementando `publishedVersion` no rascunho privado.
+  * Na mesma transação ACID do PostgreSQL, grava o conjunto público imutável em `community_phase_sets` (com contadores pré-calculados) e os vínculos ordenados em `community_phase_set_phases`, incrementando `publishedVersion` de forma estritamente monotônica no rascunho privado.
 * **Resposta `201`:** Resumo do conjunto publicado (`PhaseSetLibraryEntry` com `source: "community"` e `version`).
 * **Erros:** `403 ACCOUNT_REQUIRED`, `404 PHASE_SET_NOT_FOUND`, `409 INCOMPLETE_PHASE` (se o conjunto não tiver fases válidas).
 
+#### `DELETE /phase-sets/{setId}/publish?scope=latest|all`
+Remove da comunidade a última versão enviada (`scope=latest`, padrão) ou todas as versões publicadas (`scope=all`) de um conjunto de autoria do usuário. Aceita tanto o `setId` privado quanto o `setId` público.
+* **Comportamento:**
+  * Marca o(s) registro(s) alvo em `community_phase_sets` com `Status = Delisted`.
+  * Marca como `Delisted` em `community_phases` (na mesma transação ACID) as fases do próprio autor que não sejam mais referenciadas por nenhum conjunto `Published`.
+  * Atualiza `publishedSetId` e `publishedVersion` no rascunho privado (`private_phase_sets`) para apontar para a versão `Published` anterior restante (ou `null`).
+  * Usuários que já importaram alguma versão possuem cópias isoladas em `private_phase_sets` e não são afetados.
+* **Resposta `200`:** `{ "removedCount": 1, "activePublishedSetId": "...", "activePublishedVersion": 1, "remainingPublishedVersionsCount": 1 }`.
+* **Erros:** `400 VALIDATION_ERROR`, `403 ACCOUNT_REQUIRED`, `404 PHASE_SET_NOT_FOUND`.
+
 #### `POST /phase-sets/{setId}/copy`
-Cria uma cópia privada editável (`private_phase_sets`) para o usuário autenticado a partir de um conjunto da comunidade (`community_phase_sets`).
-* **Comportamento:** Resolve `phaseIds[]` em lote na tabela `community_phases` (`WHERE "Id" = ANY(@phaseIds)`), embute a cópia completa de cada fase no novo documento privado preservando `originCommunityPhaseId` e `contentHash`, e devolve o rascunho criado.
+Cria uma cópia privada editável (`private_phase_sets` no MongoDB) para o usuário autenticado a partir de um conjunto da comunidade (`community_phase_sets` + `community_phase_set_phases` + `community_phases` no PostgreSQL).
+* **Comportamento:** Carrega o conjunto e suas fases ordenadas em uma única consulta no PostgreSQL, embute a cópia completa de cada fase no novo documento privado preservando `originCommunityPhaseId` e `contentHash`, e devolve o rascunho criado.
 * **Resposta `201`:** `PhaseSetDraftResponse` do novo conjunto privado.
 * **Erros:** `403 ACCOUNT_REQUIRED`, `404 PHASE_SET_NOT_FOUND`.
 

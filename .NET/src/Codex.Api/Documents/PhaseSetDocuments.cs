@@ -136,26 +136,3 @@ public sealed record PrivatePhaseSetDocument
     public PhaseSetSummarySubdocument Summary { get; set; } = new();
     public List<PrivatePhaseItemDocument> Phases { get; set; } = [];
 }
-
-/// <summary>
-/// Conjunto publicado e imutável em <c>community_phase_sets</c>, apontando por <see cref="PhaseIds"/>
-/// para os registros de <c>community_phases</c> (PostgreSQL).
-/// </summary>
-public sealed record CommunityPhaseSetDocument
-{
-    [BsonId]
-    public Guid Id { get; init; } = Guid.CreateVersion7();
-
-    public Guid? SourcePrivateSetId { get; init; }
-    public int Version { get; init; } = 1;
-    public Guid AuthorId { get; init; }
-    public required string AuthorName { get; init; }
-    public required string Title { get; init; }
-    public string Subject { get; init; } = "Geral";
-    public string? CoverUrl { get; init; }
-    public CommunityResourceStatus Status { get; set; } = CommunityResourceStatus.Published;
-    public DateTime PublishedAt { get; init; } = DateTime.UtcNow;
-
-    public List<Guid> PhaseIds { get; init; } = [];
-    public PhaseSetSummarySubdocument Summary { get; set; } = new();
-}

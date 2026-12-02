@@ -59,7 +59,7 @@ export function ProfileView({
     isOwnProfile ? initialProfileMode : 'leader',
   );
   const [editOpen, setEditOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ title: string; message: string } | null>(null);
 
   useEffect(() => {
     if (!isOwnProfile) return;
@@ -132,6 +132,11 @@ export function ProfileView({
                     <Tag tone="blue">{audienceLabel}</Tag>
                   </div>
                   <p className={styles.email}>{user.email}</p>
+                  {isOwnProfile && user.pendingEmail && (
+                    <p className={styles.email}>
+                      Confirmação pendente para <strong>{user.pendingEmail}</strong>
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -169,6 +174,7 @@ export function ProfileView({
                   activeRooms={ledRooms}
                   participantsLabel={participantsLabel}
                   onCloseRoom={closeRoom}
+                  onCreateRoom={isOwnProfile ? () => openRoom() : undefined}
                 />
               </>
             ) : (
@@ -181,9 +187,15 @@ export function ProfileView({
               name={user.name}
               email={user.email}
               onClose={() => setEditOpen(false)}
-              onSaved={(saved) => {
+              onSaved={(saved, requestedEmailChange) => {
                 setUser(saved);
                 setEditOpen(false);
+                if (requestedEmailChange && saved.pendingEmail) {
+                  setToast({
+                    title: 'Confirme seu novo email',
+                    message: `Enviamos um link de confirmação para ${saved.pendingEmail}. O email atual será mantido até você aceitar.`,
+                  });
+                }
               }}
             />
           )}
@@ -192,8 +204,8 @@ export function ProfileView({
             <ToastViewport>
               <Toast
                 tone="success"
-                title="Relatório solicitado"
-                message={toast}
+                title={toast.title}
+                message={toast.message}
                 onClose={() => setToast(null)}
               />
             </ToastViewport>
@@ -213,30 +225,40 @@ export function ProfileView({
         name: string;
       email: string;
   onClose: () => void;
-  onSaved: (user: LeaderProfile['user']) => void;
+  onSaved: (user: LeaderProfile['user'], requestedEmailChange: boolean) => void;
 }) {
   const [name, setName] = useState(initialName);
       const [email, setEmail] = useState(initialEmail);
+      const [error, setError] = useState<string | null>(null);
       const [pending, startTransition] = useTransition();
 
-      const invalid = !name.trim() || !email.trim();
+      const normalizedEmail = email.trim().toLowerCase();
+      const invalid = !name.trim() || !normalizedEmail;
 
       function save() {
     if (invalid) return;
+    setError(null);
+    const requestedEmailChange = normalizedEmail !== initialEmail.trim().toLowerCase();
     startTransition(async () => {
-        onSaved(await updateProfileAction({ name: name.trim(), email: email.trim() }));
+        const result = await updateProfileAction({ name: name.trim(), email: normalizedEmail });
+        if (result.error || !result.user) {
+          setError(result.error ?? 'Não foi possível salvar as alterações.');
+          return;
+        }
+        onSaved(result.user, requestedEmailChange);
     });
   }
 
       return (
       <Dialog open title="Editar perfil" onClose={onClose}>
         <div className={styles.dialogFields}>
+          {error && <p style={{ margin: 0, color: 'var(--red-600)', fontSize: 'var(--text-body-s)' }}>{error}</p>}
           <Input label="Nome" value={name} onChange={(event) => setName(event.target.value)} />
           <Input
             label="Email"
             type="email"
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={(event) => setEmail(event.target.value.toLowerCase())}
           />
           <div className={styles.dialogActions}>
             <Button variant="secondary" onClick={onClose}>

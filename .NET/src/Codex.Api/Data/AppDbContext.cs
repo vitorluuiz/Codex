@@ -13,7 +13,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 {
     public DbSet<User> Users => Set<User>();
     public DbSet<UserIdentity> UserIdentities => Set<UserIdentity>();
+    public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
     public DbSet<CommunityPhase> CommunityPhases => Set<CommunityPhase>();
+    public DbSet<CommunityPhaseSet> CommunityPhaseSets => Set<CommunityPhaseSet>();
+    public DbSet<CommunityPhaseSetPhase> CommunityPhaseSetPhases => Set<CommunityPhaseSetPhase>();
     public DbSet<AiGeneration> AiGenerations => Set<AiGeneration>();
 
 

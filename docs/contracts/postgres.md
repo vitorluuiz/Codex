@@ -1,6 +1,6 @@
 # Contrato de Banco de Dados Relacional (PostgreSQL) — Codex
 
-Este documento define o contrato e a modelagem do banco de dados relacional (PostgreSQL 14+) do Codex. O PostgreSQL atua como fonte autoritativa e durável para **Identidade**, **Contas**, **Chaves de Criptografia de Sessão**, **Geração Assistida por IA** e **Catálogo Global de Desafios da Comunidade (`community_phases`)** (enquanto os conjuntos privados e conjuntos da comunidade residem no MongoDB).
+Este documento define o contrato e a modelagem do banco de dados relacional (PostgreSQL 14+) do Codex. O PostgreSQL atua como fonte autoritativa e durável para **Identidade**, **Contas**, **Chaves de Criptografia de Sessão**, **Geração Assistida por IA** e **Catálogo Global da Comunidade (`community_phases`, `community_phase_sets` e `community_phase_set_phases`)** (enquanto conjuntos privados, workspaces e histórico de partidas residem no MongoDB).
 
 ---
 
@@ -19,6 +19,9 @@ Este documento define o contrato e a modelagem do banco de dados relacional (Pos
 erDiagram
     users ||--o{ user_identities : "CASCADE"
     users ||--o{ community_phases : "AuthorId, RESTRICT"
+    users ||--o{ community_phase_sets : "AuthorId, RESTRICT"
+    community_phase_sets ||--o{ community_phase_set_phases : "CASCADE"
+    community_phases ||--o{ community_phase_set_phases : "RESTRICT"
     users ||--o{ ai_generations : "UserId, CASCADE"
 ```
 

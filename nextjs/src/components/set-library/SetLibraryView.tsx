@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
+import Image from 'next/image';
 
 import { Button, Dialog, Tabs, Toast, ToastViewport } from '@/components/ds';
 import { Icon } from '@/components/icons/Icons';
@@ -14,10 +15,11 @@ import {
   copyPhaseSetAction,
   deletePhaseSetAction,
   publishPhaseSetAction,
+  unpublishPhaseSetAction,
 } from '@/lib/actions/phaseSets';
 import { createRoomAction } from '@/lib/actions/profile';
 import { cx } from '@/lib/cx';
-import type { PhaseSetLibrary, User } from '@/lib/types';
+import type { PhaseSetLibrary, PhaseSetLibraryEntry, UnpublishScope, User } from '@/lib/types';
 import { FeaturedSetBanner } from './FeaturedSetBanner';
 import { LibraryFilters } from './LibraryFilters';
 import { SetCard } from './SetCard';
@@ -58,12 +60,13 @@ export function SetLibraryView({ user, library }: SetLibraryViewProps) {
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [pendingDelete, setPendingDelete] = useState<string[] | null>(null);
+  const [pendingUnpublish, setPendingUnpublish] = useState<PhaseSetLibraryEntry | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const visible = useMemo(() => filterSets(sets, filters), [sets, filters]);
   const owned = filters.scope === 'owned';
   const featured = sets.find((set) => set.source === 'owned') ?? null;
-  
+
   function patchFilters(patch: Partial<LibraryFilterState>) {
     setFilters((current) => ({ ...current, ...patch }));
   }
@@ -92,6 +95,29 @@ export function SetLibraryView({ user, library }: SetLibraryViewProps) {
         setToast('Conjunto publicado na comunidade.');
       } catch (err) {
         setToast(err instanceof Error ? err.message : 'Não foi possível publicar o conjunto.');
+      }
+    });
+  }
+
+  function unpublishSet(setId: string, scope: UnpublishScope) {
+    setPendingUnpublish(null);
+    startTransition(async () => {
+      try {
+        const result = await unpublishPhaseSetAction(setId, scope);
+        router.refresh();
+        const message =
+          scope === 'all'
+            ? 'Todas as versões foram removidas da comunidade.'
+            : result.activePublishedVersion != null
+              ? `Última versão removida. A versão v${result.activePublishedVersion} voltou à comunidade.`
+              : 'Publicação removida da comunidade.';
+        setToast(message);
+      } catch (err) {
+        setToast(
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível remover a publicação da comunidade.',
+        );
       }
     });
   }
@@ -198,12 +224,17 @@ export function SetLibraryView({ user, library }: SetLibraryViewProps) {
               set={set}
               onStartRoom={() => startRoom(set.id)}
               onPublish={set.source === 'owned' ? () => publishSet(set.id) : undefined}
+              onUnpublish={
+                set.source === 'owned' && set.version != null
+                  ? () => setPendingUnpublish(set)
+                  : undefined
+              }
               onCopy={set.source === 'community' ? () => copySet(set.id) : undefined}
               onDelete={() => setPendingDelete([set.id])}
             />
           ))}
 
-          {owned && (
+          {owned && visible.length > 0 && (
             <button
               type="button"
               className={styles.ghost}
@@ -216,11 +247,57 @@ export function SetLibraryView({ user, library }: SetLibraryViewProps) {
         </div>
 
         {visible.length === 0 && (
-          <p className={styles.empty}>Nenhum conjunto encontrado com esses filtros.</p>
+          <div className={styles.emptyState}>
+            <Image
+              className={styles.emptyImage}
+              src="/Ilustrations/EmptyState.svg"
+              alt="Ilustração de lista de conjuntos vazia"
+              width={400}
+              height={400}
+            />
+            <p className={styles.emptyAction}>Nenhum conjunto encontrado com esses filtros.</p>
+            <Button size="sm" onClick={() => router.push('/conjunto/novo')}>
+              Criar novo conjunto
+            </Button>
+          </div>
         )}
       </main>
 
-      
+
+      {pendingUnpublish && (
+        <Dialog
+          open
+          title="Remover publicação da comunidade"
+          onClose={() => setPendingUnpublish(null)}
+          actions={
+            <>
+              <Button variant="secondary" onClick={() => setPendingUnpublish(null)}>
+                Cancelar
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => unpublishSet(pendingUnpublish.id, 'latest')}
+              >
+                Remover última versão
+                {pendingUnpublish.version != null ? ` (v${pendingUnpublish.version})` : ''}
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => unpublishSet(pendingUnpublish.id, 'all')}
+              >
+                Remover todas as versões
+              </Button>
+            </>
+          }
+        >
+          <p className={styles.dialogText}>
+            Você pode remover apenas a última versão enviada de &ldquo;{pendingUnpublish.title}&rdquo;
+            (voltando a exibir a versão anterior, se houver) ou remover todas as versões publicadas.
+            Seu conjunto privado e quem já importou alguma versão não serão afetados.
+          </p>
+        </Dialog>
+      )}
+
       {pendingDelete && (
         <Dialog
           open

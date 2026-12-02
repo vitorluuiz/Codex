@@ -6,11 +6,13 @@ using Codex.Api.Documents;
 using Codex.Api.Domain;
 using Codex.Api.Domain.Entities;
 using Codex.Api.Services;
+using Codex.Api.Services.Email;
 using Codex.Api.Services.Redis;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Codex.Api.Tests;
 
@@ -30,6 +32,8 @@ public class RoomTestContext
     public RoomQueueService Queue { get; }
     public ParticipantService Participants { get; }
     public UserProfileService Profiles { get; }
+    public EmailVerificationService EmailVerification { get; }
+    public RecordingEmailSender EmailSender { get; } = new();
     public PhaseSetService PhaseSets { get; }
     public CommunityPhaseService CommunityPhases { get; }
     public MatchService Matches { get; }
@@ -78,7 +82,13 @@ public class RoomTestContext
         Queue = new RoomQueueService(Db, RoomRepo, access, Realtime, PhaseSets);
         Rooms = new RoomService(Db, RoomRepo, access, Queue, Labels, Realtime, PhaseSets);
         Participants = new ParticipantService(RoomRepo, access, Rooms, Tokens, Realtime, configuration);
-        Profiles = new UserProfileService(Db, Labels, Documents, new DocumentOptions(), PhaseSetDocuments);
+        EmailVerification = new EmailVerificationService(
+            Db,
+            EmailSender,
+            Tokens,
+            Options.Create(new EmailOptions { AppBaseUrl = "http://localhost:3000" }),
+            configuration);
+        Profiles = new UserProfileService(Db, Labels, Documents, new DocumentOptions(), PhaseSetDocuments, EmailVerification);
 
         var matchAccess = new MatchAccessService(RoomRepo, MatchRepo);
         MatchStats = new MatchStatsService(RoomRepo, MatchRepo);
@@ -87,7 +97,7 @@ public class RoomTestContext
         Matches = new MatchService(access, matchAccess, MatchStats, matchEvents, MatchDocuments, RoomRepo, MatchRepo);
         Submissions = new SubmissionService(matchAccess, Matches, MatchStats, matchEvents, MatchRepo);
 
-        Leader = new User { Name = "Marina Duarte", Email = "marina@escola.br" };
+        Leader = new User { Name = "Marina Duarte", Email = "marina@escola.br", EmailVerifiedAt = DateTimeOffset.UtcNow };
         Room = new Room
         {
             Code = "482913",
@@ -141,7 +151,7 @@ public class RoomTestContext
     /// <summary>Usuario qualquer que existe mas nao e o lider desta sala.</summary>
     public User AddUser(string name, string email)
     {
-        var user = new User { Name = name, Email = email };
+        var user = new User { Name = name, Email = email, EmailVerifiedAt = DateTimeOffset.UtcNow };
         Db.Users.Add(user);
         Db.SaveChanges();
         return user;
@@ -195,10 +205,9 @@ public class RoomTestContext
                 Db.CommunityPhases.Add(cp);
             }
 
-            Db.SaveChanges();
-
             var privateSetId = Guid.CreateVersion7();
-            var communitySet = new CommunityPhaseSetDocument
+            var publishedAt = new DateTimeOffset(timestamp, TimeSpan.Zero);
+            var communitySet = new CommunityPhaseSet
             {
                 SourcePrivateSetId = privateSetId,
                 AuthorId = owner.Id,
@@ -206,12 +215,21 @@ public class RoomTestContext
                 Title = title,
                 Subject = "Geral",
                 Status = CommunityResourceStatus.Published,
-                PublishedAt = timestamp,
-                PhaseIds = communityPhases.Select(p => p.Id).ToList(),
-                Summary = PhaseSetSummarySubdocument.Compute(
-                    communityPhases.Select(p => (p.Kind, p.TimeSeconds)).ToList()),
+                PublishedAt = publishedAt,
             };
-            PhaseSetDocuments.InsertCommunitySetAsync(communitySet, CancellationToken.None).GetAwaiter().GetResult();
+            communitySet.ApplySummaryFromPhases(communityPhases.Select(p => (p.Kind, p.TimeSeconds)).ToList());
+            for (var i = 0; i < communityPhases.Count; i++)
+            {
+                communitySet.Phases.Add(new CommunityPhaseSetPhase
+                {
+                    CommunityPhaseSetId = communitySet.Id,
+                    CommunityPhaseId = communityPhases[i].Id,
+                    OrderIndex = i,
+                });
+            }
+
+            Db.CommunityPhaseSets.Add(communitySet);
+            Db.SaveChanges();
 
             var backingContentDoc = PhaseContentHasher.FromContent(incompleteContent);
             var backingPhases = communityPhases.Select((cp, idx) => new PrivatePhaseItemDocument

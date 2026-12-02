@@ -32,6 +32,25 @@ export interface User {
   avatarIndex: AvatarIndex;
   plan: PlanId;
   audience: Audience;
+  /** Preenchido apenas no proprio perfil quando ha troca de email aguardando confirmacao. */
+  pendingEmail?: string | null;
+}
+
+export type EmailVerificationPurpose = 'signup' | 'email_change';
+
+export type EmailVerificationStatus =
+  | 'valid'
+  | 'expired'
+  | 'already_accepted'
+  | 'already_rejected'
+  | 'invalid';
+
+export interface EmailVerificationInspect {
+  status: EmailVerificationStatus;
+  purpose: EmailVerificationPurpose | null;
+  email: string | null;
+  userName: string | null;
+  expiresAt: string | null;
 }
 
 /** Sessão resolvida no servidor a partir do cookie. */
@@ -198,6 +217,8 @@ export interface PhaseSetLibraryEntry extends PhaseSetSummary {
   /** Quantas partidas já usaram o conjunto — é o que ordena "Mais usados". */
   useCount: number;
   coverUrl: string | null;
+  /** Última versão publicada na comunidade (`null`/ausente quando ainda não publicado). */
+  version?: number | null;
 }
 
 export type PhaseSetVisibility = 'private' | 'public';
@@ -212,7 +233,17 @@ export interface PhaseSetDetail extends PhaseSetLibraryEntry {
   publishedSetId?: string | null;
   sourcePrivateSetId?: string | null;
   version?: number | null;
+  publishedVersionsCount?: number | null;
   phases: DraftPhase[];
+}
+
+export type UnpublishScope = 'latest' | 'all';
+
+export interface UnpublishPhaseSetResult {
+  removedCount: number;
+  activePublishedSetId: string | null;
+  activePublishedVersion: number | null;
+  remainingPublishedVersionsCount: number;
 }
 
 /**

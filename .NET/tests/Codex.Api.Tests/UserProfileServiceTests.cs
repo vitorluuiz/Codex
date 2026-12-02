@@ -22,16 +22,23 @@ public class UserProfileServiceTests
     /* ---------------------------------------------------------------------- */
 
     [Fact]
-    public async Task Patch_updates_the_three_editable_fields()
+    public async Task Patch_updates_name_and_avatar_and_starts_verification_for_new_normalized_email()
     {
         var ctx = new RoomTestContext();
 
         var user = await ctx.Profiles.UpdateMeAsync(
-            new UpdateUserRequest("Marina D. Duarte", "marina.duarte@escola.edu.br", 2), ctx.AsLeader, CancellationToken.None);
+            new UpdateUserRequest("Marina D. Duarte", "  MARINA.DUARTE@ESCOLA.EDU.BR ", 2), ctx.AsLeader, CancellationToken.None);
 
         Assert.Equal("Marina D. Duarte", user.Name);
-        Assert.Equal("marina.duarte@escola.edu.br", user.Email);
+        Assert.Equal("marina@escola.br", user.Email);
+        Assert.Equal("marina.duarte@escola.edu.br", user.PendingEmail);
         Assert.Equal(2, user.AvatarIndex);
+
+        var sent = Assert.Single(ctx.EmailSender.Sent);
+        Assert.Equal("marina.duarte@escola.edu.br", sent.ToEmail);
+
+        var accepted = await ctx.EmailVerification.AcceptAsync(ctx.EmailSender.ExtractLatestToken(), CancellationToken.None);
+        Assert.Equal("marina.duarte@escola.edu.br", accepted.User.Email);
     }
 
     [Fact]
@@ -61,14 +68,16 @@ public class UserProfileServiceTests
     }
 
     [Fact]
-    public async Task Patch_accepts_resending_the_own_email_unchanged()
+    public async Task Patch_accepts_resending_the_own_email_with_different_casing_without_sending_verification()
     {
         var ctx = new RoomTestContext();
 
         var user = await ctx.Profiles.UpdateMeAsync(
-            new UpdateUserRequest("Marina", "marina@escola.br", null), ctx.AsLeader, CancellationToken.None);
+            new UpdateUserRequest("Marina", "  MARINA@ESCOLA.BR ", null), ctx.AsLeader, CancellationToken.None);
 
         Assert.Equal("marina@escola.br", user.Email);
+        Assert.Null(user.PendingEmail);
+        Assert.Empty(ctx.EmailSender.Sent);
     }
 
     [Theory]

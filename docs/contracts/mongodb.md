@@ -1,6 +1,6 @@
 # Contrato de Banco Orientado a Documentos (MongoDB) — Codex
 
-Este documento define o contrato e a modelagem do banco orientado a documentos (MongoDB 7+) do Codex. O MongoDB atua como repositório para **Partidas Finalizadas (`matches`)**, **Espaço de Trabalho da Biblioteca do Usuário (`user_workspaces`)**, **Conjuntos Privados do Usuário (`private_phase_sets`)**, **Conjuntos Publicados na Comunidade (`community_phase_sets`)** e **Intenções de Contratação de Planos (`plan_intents`)**.
+Este documento define o contrato e a modelagem do banco orientado a documentos (MongoDB 7+) do Codex. O MongoDB atua como repositório para **Partidas Finalizadas (`matches`)**, **Espaço de Trabalho da Biblioteca do Usuário (`user_workspaces`)**, **Conjuntos Privados do Usuário (`private_phase_sets`)** e **Intenções de Contratação de Planos (`plan_intents`)**. O catálogo público da comunidade (`community_phase_sets`, `community_phase_set_phases` e `community_phases`) reside no PostgreSQL.
 
 ---
 
@@ -13,8 +13,8 @@ Este documento define o contrato e a modelagem do banco orientado a documentos (
    * **Limite de 16 MB aceito conscientemente:** com todas as submissões dentro do documento da partida, o pior caso teórico permitido pelo sistema (400 fases × 500 participantes = 200.000 submissões) excede o teto rígido de 16 MB por documento do MongoDB. Essa limitação foi assumida como decisão de projeto em troca da simplicidade e da atomicidade do modelo de documento único.
 3. **Ponteiro Interno de Fase:** As submissões do aluno apontam para o identificador `phaseId` presente no array `phases[]` do próprio documento da partida, garantindo integridade contra qualquer alteração futura em conjuntos ou no catálogo relacional.
 4. **Isolamento por Cópia nos Conjuntos Privados (`private_phase_sets`):** Cada conjunto privado é um documento independente (evitando o limite de 16 MB que ocorreria se todos os conjuntos ficassem aninhados em um único documento do usuário) e armazena a **cópia completa e embutida** de suas fases (`phases[]`). Quando um usuário adiciona um desafio da comunidade ao seu conjunto privado, o conteúdo do desafio é copiado para dentro do documento privado (registrando `originCommunityPhaseId` e `contentHash`), garantindo que alterações futuras jamais afetem o conjunto do usuário.
-5. **Conjuntos da Comunidade por Ponteiros Imutáveis (`community_phase_sets`):** Um conjunto publicado na comunidade armazena seus metadados, um subdocumento `summary` pré-calculado e o array ordenado `phaseIds[]` (máximo 50 UUIDs) apontando para os registros imutáveis da tabela `community_phases` no PostgreSQL. A posição no array define a ordem (`orderIndex`) do desafio no conjunto.
-6. **Leitura de Biblioteca sem Joins Cross-DB:** Tanto `private_phase_sets` quanto `community_phase_sets` mantêm o objeto `summary` (`phaseCount`, `phaseKindCounts`, `totalTimeSeconds`, `useCount`, `accuracyRate`). Assim, `GET /phase-sets/owned`, `GET /phase-sets/community` e `GET /phase-sets` leem exclusivamente do MongoDB (projetando `{ phases: 0 }` nos conjuntos privados), com **zero consultas ao PostgreSQL**.
+5. **Separação Privado (MongoDB) × Comunidade (PostgreSQL):** Conjuntos privados e workspaces vivem no MongoDB (`private_phase_sets` e `user_workspaces`), enquanto todo o catálogo da comunidade (`community_phase_sets`, `community_phase_set_phases` e `community_phases`) reside no PostgreSQL com transações ACID.
+6. **Leitura de Biblioteca Privada sem Joins:** `private_phase_sets` mantém o objeto `summary` (`phaseCount`, `phaseKindCounts`, `totalTimeSeconds`, `useCount`, `accuracyRate`). Assim, `GET /phase-sets/owned` lê exclusivamente do MongoDB (projetando `{ phases: 0 }`), com **zero consultas ao PostgreSQL**.
 
 ---
 
