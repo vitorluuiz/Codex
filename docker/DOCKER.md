@@ -81,17 +81,12 @@ de copiar o `dist/` compilado. Container roda como usuário não-root
 
 ### `.NET/Dockerfile`
 
-Duas fases: `sdk:10.0-alpine` para `dotnet restore` + `dotnet publish`, depois
-`aspnet:10.0-alpine` (runtime, sem SDK) só com o output do publish. Escuta em
-`:8080` internamente (`ASPNETCORE_URLS=http://+:8080`) — o compose mapeia isso
-para `5282` no host pra bater com o resto da documentação do projeto. Container
-roda como usuário não-root (`codex`).
+Multi-stage a partir de `sdk:10.0-alpine` (`build`) para `dotnet restore` + `dotnet publish`, gerando dois targets finais sobre `aspnet:10.0-alpine` (runtime, sem SDK):
 
-**Migrations do EF Core ficam fora do Dockerfile de propósito** (decisão
-tomada ao montar este setup): o container só builda e roda a API. Aplicar
-schema num banco de produção automaticamente no boot de um container é
-arriscado — dois replicas subindo ao mesmo tempo podem disputar a mesma
-migration. Migrations continuam manuais, veja [Migrations](#migrations-do-ef-core).
+- **`runner` (estágio final / padrão):** copia só o output do publish da API e escuta em `:8080` internamente (`ASPNETCORE_URLS=http://+:8080`) — o compose de dev mapeia para `5282` no host pra bater com o resto da documentação do projeto. Roda como usuário não-root (`codex`).
+- **`migrator` (`--target migrator`):** a partir de `migrator-build`, instala `dotnet-ef` e gera um [EF Core Migration Bundle](https://learn.microsoft.com/ef/core/managing-schemas/migrations/applying#bundles) (`efbundle`) autocontido para a arquitetura do build, copiado para `aspnet:10.0-alpine`. Como `runner` continua sendo o último estágio, builds padrão (`docker build ./.NET`) ignoram `migrator-build`/`migrator` via BuildKit sem impactar o tempo de build da API.
+
+**Migrations do EF Core continuam fora do boot da API de propósito**: o container `api` só sobe a aplicação, evitando disputa concorrente entre réplicas e crash loops em caso de erro de schema. Em produção, as migrations são aplicadas automaticamente pelo pipeline de deploy usando o target `migrator` **antes** do `up -d` — veja [Migrations](#migrations-do-ef-core).
 
 ### `postgres/Dockerfile`, `redis/Dockerfile` e `mongo/Dockerfile`
 
@@ -176,9 +171,11 @@ docker compose up -d --build
 
 ### Migrations do EF Core
 
-O container da API não migra sozinho. Num banco novo (primeira subida, ou
-depois de `down -v`), rode do host, com [`dotnet-ef`](https://learn.microsoft.com/ef/core/cli/dotnet)
-instalado:
+O container da API não migra sozinho no boot.
+
+#### Em desenvolvimento local
+
+Num banco novo (primeira subida, ou depois de `down -v`), rode do host com [`dotnet-ef`](https://learn.microsoft.com/ef/core/cli/dotnet) instalado:
 
 ```bash
 cd .NET/src/Codex.Api
@@ -188,6 +185,22 @@ ConnectionStrings__Default="Host=localhost;Port=5433;Database=<POSTGRES_DB>;User
 
 Sem isso, a API sobe mas quebra no primeiro request que toca o banco
 (`relation "DataProtectionKeys" does not exist` é o sintoma mais comum).
+
+#### Em produção (automático no deploy)
+
+O workflow [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) automatiza a aplicação das migrations antes de atualizar os containers:
+
+1. No job `build-and-push`, o target `migrator` de `.NET/Dockerfile` é buildado e publicado como `ghcr.io/vitorluuiz/codex-migrator` (em `linux/arm64`).
+2. No `docker-compose.prod.yml`, o serviço `migrator` fica sob `profiles: ["migrate"]` (`restart: "no"`), então não sobe junto com `docker compose up -d`.
+3. No job `deploy` (com `script_stop: true`), o pipeline executa na VPS:
+
+```bash
+docker compose -f docker-compose.prod.yml --profile migrate pull
+docker compose -f docker-compose.prod.yml run --rm migrator
+docker compose -f docker-compose.prod.yml up -d --remove-orphans
+```
+
+Se a migration falhar, o `run --rm migrator` retorna código de erro e o deploy é abortado antes de subir a nova imagem da API. Para rodar manualmente na VPS quando necessário, basta executar os mesmos dois primeiros comandos acima.
 
 ### Conferindo
 

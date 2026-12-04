@@ -19,6 +19,16 @@ services:
     networks:
       - codex
 
+  migrator:
+    image: ghcr.io/vitorluuiz/codex-migrator:${IMAGE_TAG:-latest}
+    profiles: ["migrate"]
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ConnectionStrings__Default: "Host=${POSTGRES_HOST};Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};SSL Mode=Require"
+    networks:
+      - codex
+
   api:
     image: ghcr.io/vitorluuiz/codex-api:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -27,7 +37,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
-      ConnectionStrings__Default: "Host=${POSTGRES_HOST};Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD;SSL Mode=Require}"
+      ConnectionStrings__Default: "Host=${POSTGRES_HOST};Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};SSL Mode=Require"
       CodexApi__ServiceToken: ${API_SERVICE_TOKEN}
       CodexApi__Realtime__RedisConnectionString: "redis:6379,password=${REDIS_PASSWORD}"
       CodexApi__Documents__ConnectionString: ${MONGO_URL}
