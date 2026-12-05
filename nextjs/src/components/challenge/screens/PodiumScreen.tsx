@@ -17,8 +17,9 @@ const DISPLAY_ORDER = [1, 0, 2];
 
 interface PodiumScreenProps {
   entries: PodiumEntry[];
-  onViewReport: () => void;
+  onViewReport?: () => void;
   onContinue: () => void;
+  continueLabel?: string;
   reportReady?: boolean;
   isLeader?: boolean;
 }
@@ -27,6 +28,7 @@ export function PodiumScreen({
   entries,
   onViewReport,
   onContinue,
+  continueLabel = 'Continuar jogando',
   reportReady = true,
   isLeader = false,
 }: PodiumScreenProps) {
@@ -102,19 +104,21 @@ export function PodiumScreen({
       )}
 
       <div className={styles.actions}>
-        {reportReady ? (
-          <Button size="lg" variant="secondary" onClick={onViewReport}>
-            {isLeader ? 'Ver relatório da turma' : 'Ver meu relatório'}
-          </Button>
-        ) : (
-          <Tooltip openDirection="top" label="O relatório está sendo processado em segundo plano...">
-            <Button disabled size="lg" variant="secondary" onClick={onViewReport}>
-              Processando relatório...
+        {onViewReport && (
+          reportReady ? (
+            <Button size="lg" variant="secondary" onClick={onViewReport}>
+              {isLeader ? 'Ver relatório da turma' : 'Ver meu relatório'}
             </Button>
-          </Tooltip>
+          ) : (
+            <Tooltip openDirection="top" label="O relatório está sendo processado em segundo plano...">
+              <Button disabled size="lg" variant="secondary" onClick={onViewReport}>
+                Processando relatório...
+              </Button>
+            </Tooltip>
+          )
         )}
         <Button size="lg" onClick={onContinue}>
-          Continuar jogando
+          {continueLabel}
         </Button>
       </div>
     </div>

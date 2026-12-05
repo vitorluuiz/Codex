@@ -1,4 +1,5 @@
 import type { TagTone } from '@/components/ds';
+import type { PhaseKind } from '@/lib/types';
 
 /**
  * Conteúdo editorial da landing page.
@@ -40,13 +41,13 @@ export const USE_CASES: UseCase[] = [
 ];
 
 export interface PhaseSlide {
-  id: string;
+  id: PhaseKind;
   tone: TagTone;
   tagLabel: string;
   title: string;
   description: string;
   imagePlaceholder: string;
-  imageSrc?: string
+  imageSrc?: string;
 }
 
 export const PHASE_SLIDES: PhaseSlide[] = [

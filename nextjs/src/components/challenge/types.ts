@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 
-import type { AnswerPayload, Phase, PhaseKind, Submission } from '@/lib/types';
+import type { AnswerPayload, CodeRunResult, Phase, PhaseKind, Submission } from '@/lib/types';
 
 /**
  * Contrato entre a casca da tela de Desafios e cada tipo de desafio.
@@ -24,6 +24,8 @@ export interface ChallengePlayerProps<P extends Phase = Phase> {
   onSubmit: (answer: AnswerPayload) => void;
   /** Necessário para ações auxiliares que não são envio (ex.: rodar código). */
   matchId: string;
+  /** Sobrescreve a execução de código em modos simulados sem API. */
+  onRunCode?: (languageId: string, source: string) => Promise<CodeRunResult>;
 }
 
 /** Feedback individual, depois que o servidor corrigiu. */

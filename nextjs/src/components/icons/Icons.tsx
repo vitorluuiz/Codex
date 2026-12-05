@@ -319,6 +319,11 @@ export const Icon = {
       <line x1="17" y1="9" x2="23" y2="15" />
     </svg>
   ),
+  Expand: ({ size = 24, className }: IconProps) => (
+    <svg {...base(size, className)}>
+      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+    </svg>
+  ),
   /* --- Tipos de fase ------------------------------------------------------ */
   Quiz: ({ size = 24, className }: IconProps) => (
     <svg {...base(size, className)}>

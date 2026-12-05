@@ -1,9 +1,9 @@
 import Link from 'next/link';
 
+import { LandingHeroSimulation } from '@/components/landing/LandingHeroSimulation';
 import { PhaseCarousel } from '@/components/landing/PhaseCarousel';
 import { Button, Card, Tag } from '@/components/ds';
 import { Icon } from '@/components/icons/Icons';
-import { ImageSlot } from '@/components/media/ImageSlot';
 import {
   FEATURES,
   PHASE_SLIDES,
@@ -126,8 +126,8 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <section className={cx(styles.shell, styles.hero)}>
-        <div>
+      <section className={styles.hero}>
+        <div className={cx(styles.shell, styles.heroIntro)}>
           <span className={styles.eyebrow}>Aprender, ensinar e avaliar em uma só plataforma</span>
           <h1 className={styles.heroTitle}>
             Transforme desafios em resultados — para quem aprende, ensina e recruta.
@@ -147,14 +147,12 @@ export default function LandingPage() {
             </a>
           </div>
         </div>
-        <ImageSlot
-          src={"/landing/codex_quiz.webp"}
-          placeholder="Screenshot da sala de desafio em andamento"
-          width={640}
-          height={440}
-          priority
-          className={styles.heroImage}
-        />
+
+        <div className={styles.heroStageBand}>
+          <div className={styles.shell}>
+            <LandingHeroSimulation className={styles.heroStage} />
+          </div>
+        </div>
       </section>
 
       <section id="casos" className={cx(styles.shell, styles.section)}>

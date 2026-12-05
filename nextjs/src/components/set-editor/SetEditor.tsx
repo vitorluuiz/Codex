@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 
@@ -30,6 +31,14 @@ import { PhaseForm } from './PhaseForm';
 import { PhaseRail } from './PhaseRail';
 import { PhaseSettings, type ChallengeSettingKey, type ChallengeSettingMap } from './PhaseSettings';
 import styles from './SetEditor.module.css';
+
+const PhaseSimulationModal = dynamic(
+  () =>
+    import('@/components/challenge/simulation/PhaseSimulationModal').then(
+      (mod) => mod.PhaseSimulationModal,
+    ),
+  { ssr: false },
+);
 
 const CONTENT_KEYS = new Set([
   'question',
@@ -87,6 +96,7 @@ export function SetEditor({
   const [settingsOpen, setSettingsOpen] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
+  const [simulateOpen, setSimulateOpen] = useState(false);
   const addOpenRef = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -533,6 +543,21 @@ export function SetEditor({
                 Excluir conjunto
               </Button>
             )}
+            {phases.length === 0 ? (
+              <Tooltip label="Adicione ao menos um desafio para simular.">
+                <Button variant="secondary" disabled>
+                  Simular
+                </Button>
+              </Tooltip>
+            ) : (
+              <Button
+                variant="secondary"
+                onClick={() => setSimulateOpen(true)}
+                disabled={isDeleting}
+              >
+                Simular
+              </Button>
+            )}
             <Button variant="secondary" onClick={cancel} disabled={isDeleting}>
               Cancelar
             </Button>
@@ -694,6 +719,15 @@ export function SetEditor({
             setPendingVariationsGen(null);
           }}
           onClose={() => setPendingVariationsGen(null)}
+        />
+      )}
+
+      {simulateOpen && (
+        <PhaseSimulationModal
+          open={simulateOpen}
+          phases={phases}
+          activePhaseId={activeId}
+          onClose={() => setSimulateOpen(false)}
         />
       )}
 

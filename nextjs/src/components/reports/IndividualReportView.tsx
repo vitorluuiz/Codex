@@ -271,10 +271,10 @@ export function IndividualReportView({ report, user = null }: IndividualReportVi
       <main className={styles.content}>
         <div className={styles.container}>
           <div className={styles.topBar}>
-            <Link href="/relatorios" className={styles.backLink}>
+            {/* <Link href="/relatorios" className={styles.backLink}>
               <Icon.ArrowLeft size={16} />
               Meus relatórios
-            </Link>
+            </Link> */}
 
             <div className={styles.actions}>
               {process.env.NODE_ENV !== 'production' && (

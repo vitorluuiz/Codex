@@ -28,7 +28,6 @@ import { getMatchReportStatusAction } from '@/lib/actions/reports';
 import type {
   AnswerPayload,
   Match,
-  Phase,
   PhaseComparison,
   PhaseState,
   PhaseStats,
@@ -36,17 +35,9 @@ import type {
   PodiumEntry,
   Submission,
 } from '@/lib/types';
-import { ChallengeTopBar, type LeaderControls } from './ChallengeTopBar';
-import { LeaderDashboard } from './leader/LeaderDashboard';
-import { challengeModuleFor } from './registry';
-import { CollectiveFeedbackScreen } from './screens/CollectiveFeedbackScreen';
-import { IndividualFeedbackScreen } from './screens/IndividualFeedbackScreen';
-import { PhaseIntroScreen } from './screens/PhaseIntroScreen';
-import { PodiumScreen } from './screens/PodiumScreen';
-import { TimeUpScreen } from './screens/TimeUpScreen';
-import { WaitingScreen } from './screens/WaitingScreen';
+import { ChallengeStage } from './ChallengeStage';
+import type { LeaderControls } from './ChallengeTopBar';
 import type { ChallengeScreen } from './types';
-import styles from './ChallengeShell.module.css';
 
 export interface ChallengeShellProps {
   roomCode: string;
@@ -165,7 +156,6 @@ function ChallengeContent({
   const paused = phaseState.paused;
   const secondsLeft = useServerCountdown(endsAt, paused);
   const phase = phaseState.phase;
-  const isLastPhase = phaseState.phaseNumber >= phaseState.totalPhases;
 
   /**
    * Troca de tela. **O pódio é terminal**: uma vez nele, nada mais o tira — só a
@@ -543,155 +533,58 @@ function ChallengeContent({
       }
     : null;
 
-  /* --- telas de tela cheia ------------------------------------------------ */
-
-  if (screen === 'podium') {
-    return (
-      <PodiumScreen
-        entries={podium}
-        onViewReport={() => router.push(`/sala/${roomCode}/relatorio`)}
-        onContinue={backToLobby}
-        reportReady={reportReady}
-        isLeader={isLeader}
-      />
-    );
-  }
-
-  const phaseTheme = phase.theme || 'default';
-
-  if (screen === 'timeup') {
-    return (
-      <div data-phase-theme={phaseTheme}>
-        <TimeUpScreen onContinue={openComparison} />
-      </div>
-    );
-  }
-
-  if (screen === 'collective' && comparison) {
-    return (
-      <div data-phase-theme={phaseTheme}>
-        <CollectiveFeedbackScreen
-          comparison={comparison}
-          isLastPhase={isLastPhase}
-          waitsForLeader={match.mode === 'live'}
-          readyMarked={readyMarked}
-          onMarkReady={markReady}
-          onNextPhase={() => startTransition(() => void advancePhaseAction(match.id, 'next'))}
-          onViewPodium={showPodium}
-        />
-      </div>
-    );
-  }
-
-  if (screen === 'individual' && submission) {
-    return (
-      <div data-phase-theme={phaseTheme}>
-        <IndividualFeedbackScreen
-          phase={phase}
-          submission={submission}
-          totalScore={scoreboard?.myScore ?? 0}
-          onContinue={openComparison}
-        />
-      </div>
-    );
-  }
-
-  if (screen === 'intro') {
-    return (
-      <PhaseIntroScreen
-        phase={phase}
-        phaseNumber={phaseState.phaseNumber}
-        totalPhases={phaseState.totalPhases}
-        startsAt={startsAt}
-        onComplete={() => goTo('challenge')}
-      />
-    );
-  }
-
-  if (screen === 'waiting') {
-    return (
-      <div data-phase-theme={phaseTheme}>
-        <WaitingScreen
-          submittedCount={phaseState.submittedCount}
-          totalPlayers={phaseState.totalPlayers}
-          secondsLeft={secondsLeft}
-          paused={paused}
-        />
-      </div>
-    );
-  }
-
-  /* --- tela do desafio ---------------------------------------------------- */
-
   return (
-    <div className={styles.screen} data-phase-theme={phaseTheme}>
-      {connection !== 'open' && (
-        <p className={styles.connectionBanner}>
-          {connection === 'closed'
-            ? 'Sem conexão em tempo real — os números podem estar desatualizados.'
-            : 'Reconectando…'}
-        </p>
-      )}
-
-      <ChallengeTopBar
-        phase={phase}
-        phaseNumber={phaseState.phaseNumber}
-        totalPhases={phaseState.totalPhases}
-        secondsLeft={secondsLeft}
-        paused={paused}
-        submittedCount={phaseState.submittedCount}
-        totalPlayers={phaseState.totalPlayers}
-        scoreboard={isLeader ? null : scoreboard}
-        leaderControls={leaderControls}
-      />
-
-      {isLeader ? (
-        <LeaderDashboard
-          phase={phase}
-          stats={stats}
-          matchMode={match.mode}
-          paused={paused}
-          isTimeUp={secondsLeft === 0 || phaseEndedRef.current}
-          isFirstPhase={phaseState.phaseNumber <= 1}
-          isLastPhase={isLastPhase}
-          onTogglePause={() => startTransition(() => void setPausedAction(match.id, !paused))}
-          onAdvance={(direction) =>
-            startTransition(() => void advancePhaseAction(match.id, direction))
-          }
-          onFinish={finishMatch}
-          onRemovePlayer={(participantId) =>
-            startTransition(() => void removePlayerFromMatchAction(match.id, participantId))
-          }
-        />
-      ) : (
-        <PlayerStage
-          phase={phase}
-          disabled={connection !== 'open' || paused || submitting || matchStatus === 'finished' || secondsLeft === 0}
-          onSubmit={submit}
-          matchId={match.id}
-        />
-      )}
-    </div>
-  );
-}
-
-/** Área do aluno: escolhe o componente do tipo da fase e o coloca na coluna. */
-function PlayerStage({
-  phase,
-  disabled,
-  onSubmit,
-  matchId,
-}: {
-  phase: Phase;
-  disabled: boolean;
-  onSubmit: (answer: AnswerPayload) => void;
-  matchId: string;
-}) {
-  const { Player } = challengeModuleFor(phase);
-
-  return (
-    <div className={styles.playerStage}>
-      <Player key={phase.id} phase={phase} disabled={disabled} onSubmit={onSubmit} matchId={matchId} />
-    </div>
+    <ChallengeStage
+      screen={screen}
+      phase={phase}
+      phaseNumber={phaseState.phaseNumber}
+      totalPhases={phaseState.totalPhases}
+      secondsLeft={secondsLeft}
+      paused={paused}
+      startsAt={startsAt}
+      submittedCount={phaseState.submittedCount}
+      totalPlayers={phaseState.totalPlayers}
+      scoreboard={scoreboard}
+      submission={submission}
+      comparison={comparison}
+      podium={podium}
+      reportReady={reportReady}
+      readyMarked={readyMarked}
+      waitsForLeader={match.mode === 'live'}
+      playerDisabled={
+        connection !== 'open' ||
+        paused ||
+        submitting ||
+        matchStatus === 'finished' ||
+        secondsLeft === 0
+      }
+      matchId={match.id}
+      connection={connection}
+      isLeader={isLeader}
+      leaderControls={leaderControls}
+      leaderProps={
+        isLeader
+          ? {
+              stats,
+              matchMode: match.mode,
+              isTimeUp: secondsLeft === 0 || phaseEndedRef.current,
+              onTogglePause: () => startTransition(() => void setPausedAction(match.id, !paused)),
+              onAdvance: (direction) =>
+                startTransition(() => void advancePhaseAction(match.id, direction)),
+              onFinish: finishMatch,
+              onRemovePlayer: (participantId) =>
+                startTransition(() => void removePlayerFromMatchAction(match.id, participantId)),
+            }
+          : null
+      }
+      onIntroComplete={() => goTo('challenge')}
+      onSubmit={submit}
+      onOpenComparison={openComparison}
+      onMarkReady={markReady}
+      onNextPhase={() => startTransition(() => void advancePhaseAction(match.id, 'next'))}
+      onViewPodium={showPodium}
+      onContinueFromPodium={backToLobby}
+      onViewReport={() => router.push(`/sala/${roomCode}/relatorio`)}
+    />
   );
 }
