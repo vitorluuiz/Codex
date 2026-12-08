@@ -128,7 +128,7 @@ export default function LandingPage() {
 
       <section className={styles.hero}>
         <div className={cx(styles.shell, styles.heroIntro)}>
-          <span className={styles.eyebrow}>Aprender, ensinar e avaliar em uma só plataforma</span>
+          {/*<span className={styles.eyebrow}>Aprender, ensinar e avaliar em uma só plataforma</span>*/}
           <h1 className={styles.heroTitle}>
             Transforme desafios em resultados — para quem aprende, ensina e recruta.
           </h1>

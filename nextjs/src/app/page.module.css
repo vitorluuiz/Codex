@@ -124,6 +124,7 @@
   max-width: 1360px;
   margin: 0 auto;
   aspect-ratio: 16 / 9;
+  border-radius: 0px;
 }
 
 @media (max-width: 960px) {

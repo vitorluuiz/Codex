@@ -24,14 +24,18 @@
 /* Área do aluno: uma coluna centralizada, comum a todos os tipos de fase. */
 .playerStage {
   flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 32px;
   padding: var(--space-6) var(--gutter-page);
   max-width: var(--container-wide);
   margin: 0 auto;
   width: 100%;
-  align-content: start;
+  min-width: 0;
+}
+
+.playerStage > * {
+  min-width: 0;
 }
 
 .connectionBanner {
