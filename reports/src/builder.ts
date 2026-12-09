@@ -145,6 +145,9 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
 
     const accuracyRate =
       gradedSubs.length > 0 ? Math.round((correctCount / gradedSubs.length) * 100) : 0;
+    const overallPhaseDenom = gradedSubs.length + unansweredCount;
+    const overallAccuracyRate =
+      overallPhaseDenom > 0 ? Math.round((correctCount / overallPhaseDenom) * 100) : 0;
 
     // Pontuacao media na fase considera todos os participantes (quem nao respondeu tirou 0)
     const totalPhaseScore = subs.reduce((acc, s) => acc + (s.score ?? 0), 0);
@@ -222,6 +225,7 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
       unansweredCount,
       pendingCount,
       accuracyRate,
+      overallAccuracyRate,
       avgScore,
       avgElapsedSeconds,
       mostCommonAnswerText,
@@ -259,6 +263,7 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
           maxScore: phase.maxScore,
           classAvgScore: phaseStats?.avgScore ?? 0,
           classAccuracyRate: phaseStats?.accuracyRate ?? 0,
+          classOverallAccuracyRate: phaseStats?.overallAccuracyRate ?? 0,
           elapsedSeconds: null,
           timeSeconds: phase.timeSeconds,
           givenAnswerText: 'Não respondeu',
@@ -280,6 +285,7 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
         maxScore: phase.maxScore,
         classAvgScore: phaseStats?.avgScore ?? 0,
         classAccuracyRate: phaseStats?.accuracyRate ?? 0,
+        classOverallAccuracyRate: phaseStats?.overallAccuracyRate ?? 0,
         elapsedSeconds: sub.elapsedSeconds,
         timeSeconds: phase.timeSeconds,
         givenAnswerText: formatGivenAnswer(phase, sub.answer),
@@ -302,6 +308,11 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
 
     const accuracyRate =
       gradedAnswers.length > 0 ? Math.round((correctCount / gradedAnswers.length) * 100) : 0;
+    const participantOverallDenom = gradedAnswers.length + unansweredCount;
+    const overallAccuracyRate =
+      participantOverallDenom > 0
+        ? Math.round((correctCount / participantOverallDenom) * 100)
+        : 0;
     const scorePercentage =
       maxPossibleScore > 0 ? Math.round((p.totalScore / maxPossibleScore) * 100) : 0;
     const avgElapsedSeconds =
@@ -327,6 +338,7 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
       unansweredCount,
       pendingCount,
       accuracyRate,
+      overallAccuracyRate,
       totalElapsedSeconds: effectiveTotalElapsedSeconds,
       avgElapsedSeconds,
       answers,
@@ -341,6 +353,7 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
   const totalGraded = participantsAnalysis.reduce((acc, p) => acc + p.gradedCount, 0);
   const totalCorrect = participantsAnalysis.reduce((acc, p) => acc + p.correctCount, 0);
   const totalPending = participantsAnalysis.reduce((acc, p) => acc + p.pendingCount, 0);
+  const totalUnanswered = participantsAnalysis.reduce((acc, p) => acc + p.unansweredCount, 0);
   const totalElapsedAll = participantsAnalysis.reduce((acc, p) => acc + p.totalElapsedSeconds, 0);
   const totalParticipantPhases = participantCount * phaseCount;
 
@@ -355,6 +368,11 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
     totalGraded > 0
       ? Math.round((totalCorrect / totalGraded) * 100)
       : (match.stats?.accuracyRate ?? 0);
+  const overallDenom = totalGraded + totalUnanswered;
+  const overallAccuracyRate =
+    overallDenom > 0
+      ? Math.round((totalCorrect / overallDenom) * 100)
+      : (match.stats?.overallAccuracyRate ?? 0);
   const avgResponseSeconds =
     totalParticipantPhases > 0
       ? Math.round((totalElapsedAll / totalParticipantPhases) * 10) / 10
@@ -387,6 +405,7 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
       minAchievedScore,
       medianScore,
       accuracyRate,
+      overallAccuracyRate,
       totalSubmissions,
       totalGraded,
       totalCorrect,
@@ -421,6 +440,7 @@ export function toIndividualReport(
       maxPossibleScore: report.overview.maxPossibleScore,
       maxAchievedScore: report.overview.maxAchievedScore,
       accuracyRate: report.overview.accuracyRate,
+      overallAccuracyRate: report.overview.overallAccuracyRate,
       avgResponseSeconds: report.overview.avgResponseSeconds,
     },
     participant,

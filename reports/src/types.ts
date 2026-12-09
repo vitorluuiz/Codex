@@ -48,7 +48,9 @@ export interface RawMatchStats {
   maxScore: number;
   maxAvgScore?: number;
   accuracyRate: number;
+  overallAccuracyRate?: number;
   phaseAccuracy: (number | null)[];
+  phaseOverallAccuracy?: (number | null)[];
   phaseAvgScore: (number | null)[];
 }
 
@@ -135,6 +137,7 @@ export interface ReportPhaseAnalysis {
   unansweredCount: number;
   pendingCount: number;
   accuracyRate: number;
+  overallAccuracyRate: number;
   avgScore: number;
   avgElapsedSeconds: number;
   mostCommonAnswerText: string | null;
@@ -154,6 +157,7 @@ export interface ReportParticipantAnswer {
   maxScore: number;
   classAvgScore: number;
   classAccuracyRate: number;
+  classOverallAccuracyRate: number;
   elapsedSeconds: number | null;
   timeSeconds: number;
   givenAnswerText: string;
@@ -179,6 +183,7 @@ export interface ReportParticipantAnalysis {
   unansweredCount: number;
   pendingCount: number;
   accuracyRate: number;
+  overallAccuracyRate: number;
   totalElapsedSeconds: number;
   avgElapsedSeconds: number;
   answers: ReportParticipantAnswer[];
@@ -193,6 +198,7 @@ export interface ReportOverview {
   minAchievedScore: number;
   medianScore: number;
   accuracyRate: number;
+  overallAccuracyRate: number;
   totalSubmissions: number;
   totalGraded: number;
   totalCorrect: number;
@@ -201,7 +207,7 @@ export interface ReportOverview {
   durationSeconds: number;
 }
 
-export const CURRENT_REPORT_SCHEMA_VERSION = 2;
+export const CURRENT_REPORT_SCHEMA_VERSION = 3;
 
 export type InsightSeverity = 'low' | 'medium' | 'high';
 export type DifficultyLevel = 'very_easy' | 'easy' | 'medium' | 'hard' | 'very_hard' | 'insufficient';
@@ -381,6 +387,7 @@ export interface IndividualReportDto {
     maxPossibleScore: number;
     maxAchievedScore: number;
     accuracyRate: number;
+    overallAccuracyRate: number;
     avgResponseSeconds: number;
   };
   participant: ReportParticipantAnalysis;
@@ -400,6 +407,7 @@ export interface LeaderReportHistoryItem {
   avgScore: number;
   maxPossibleScore: number;
   accuracyRate: number;
+  overallAccuracyRate: number;
   phaseScores: number[];
 }
 
@@ -417,6 +425,7 @@ export interface ParticipantReportHistoryItem {
   totalScore: number;
   maxPossibleScore: number;
   accuracyRate: number;
+  overallAccuracyRate: number;
   correctCount: number;
   phaseCount: number;
   phaseScores: number[];

@@ -164,8 +164,14 @@ public sealed record MatchStatsDocument
     /// <summary>Sobre o que foi <b>corrigido</b>, nao sobre o que foi enviado: um <c>text</c> pendente nao conta como erro.</summary>
     public required int AccuracyRate { get; init; }
 
+    /// <summary>Taxa de acerto considerando nao envios (em branco contam no denominador; pendentes nao).</summary>
+    public int OverallAccuracyRate { get; init; }
+
     /// <summary>Por fase, na ordem de <c>Phases</c>. <c>null</c> = ninguem respondeu, ou nada foi corrigido.</summary>
     public required IReadOnlyList<int?> PhaseAccuracy { get; init; }
+
+    /// <summary>Por fase, na ordem de <c>Phases</c>, considerando nao envios no denominador. <c>null</c> = sem participantes ou tudo pendente.</summary>
+    public IReadOnlyList<int?> PhaseOverallAccuracy { get; init; } = [];
 
     public required IReadOnlyList<int?> PhaseAvgScore { get; init; }
 }

@@ -312,6 +312,172 @@
   z-index: 2;
 }
 
+/* --- Phase Pace Map (Quiz 2x2 Quadrants) --- */
+.pacePlotFrame {
+  position: relative;
+  margin: 4px 8px 20px 36px;
+}
+
+.paceQuadrantGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 160px 160px;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-sunken, #f8fafc);
+}
+
+.paceQuadrantCell {
+  position: relative;
+  border-right: 1px dashed var(--border-strong, #cbd5e1);
+  border-bottom: 1px dashed var(--border-strong, #cbd5e1);
+  overflow: hidden;
+}
+
+.paceQuadrantCell:nth-child(2n) {
+  border-right: none;
+}
+
+.paceQuadrantCell:nth-child(n + 3) {
+  border-bottom: none;
+}
+
+.paceCellWrong {
+  background: rgba(239, 68, 68, 0.05);
+}
+
+.paceCellCorrect {
+  background: rgba(34, 197, 94, 0.05);
+}
+
+.paceQuadrantCenter {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px 12px;
+  gap: 2px;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+}
+
+.paceTimeLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dotted var(--border-strong, #cbd5e1);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.paceTimeLineLabel {
+  position: absolute;
+  left: 6px;
+  top: 0;
+  transform: translateY(-50%);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-secondary, #64748b);
+  background: var(--surface-sunken, #f8fafc);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.paceTimeGroupBox {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  border: 1px solid var(--border-strong, #cbd5e1);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-card, #ffffff) 90%, transparent);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  white-space: nowrap;
+  transition:
+    box-shadow var(--dur-fast, 150ms) var(--ease-out, ease-out),
+    border-color var(--dur-fast, 150ms) var(--ease-out, ease-out),
+    background var(--dur-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.paceTimeGroupBox:hover {
+  z-index: 10;
+  background: var(--surface-card, #ffffff);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+}
+
+.paceTimeGroupLabel {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-secondary, #64748b);
+  white-space: nowrap;
+}
+
+.paceTimeGroupDots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.paceBandDot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
+  white-space: nowrap;
+}
+
+.paceLegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle, #e2e8f0);
+}
+
+.paceLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary, #475569);
+}
+
+.paceLegendRank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.paceLegendName {
+  font-weight: 600;
+  color: var(--text-primary, #0f172a);
+}
+
 /* --- Phase Diagnostic List --- */
 .phaseList {
   display: flex;

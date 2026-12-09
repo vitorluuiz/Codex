@@ -699,8 +699,20 @@ const anlRes = await fetch(`${baseUrl}/reports/matches/${analyticsMatch.id}`, { 
 assert.equal(anlRes.status, 200);
 const anlReport = await anlRes.json();
 
-assert.equal(anlReport.schemaVersion, 2);
+assert.equal(anlReport.schemaVersion, 3);
 assert.ok(anlReport.insights, 'Relatório deve conter objeto insights');
+assert.equal(typeof anlReport.overview.overallAccuracyRate, 'number');
+assert.equal(
+  anlReport.phases[2].overallAccuracyRate,
+  Math.round(
+    (anlReport.phases[2].correctCount /
+      (anlReport.phases[2].correctCount +
+        anlReport.phases[2].incorrectCount +
+        anlReport.phases[2].unansweredCount)) *
+      100,
+  ),
+  'F3 deve calcular overallAccuracyRate considerando os nao envios no denominador',
+);
 
 const qInsights = anlReport.insights.questions;
 assert.equal(qInsights[0].difficulty, 'very_easy');

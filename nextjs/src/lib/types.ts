@@ -750,6 +750,8 @@ export interface LeaderMatchSummary {
   maxScore: number;
   /** 0..100. */
   accuracyRate: number;
+  /** 0..100, considerando não envios no denominador. */
+  overallAccuracyRate?: number;
   /** Ex.: "32 min". */
   durationLabel: string;
   /**
@@ -757,6 +759,7 @@ export interface LeaderMatchSummary {
    * Alimenta o mini-gráfico de barras do card do histórico.
    */
   phaseAccuracy: number[];
+  phaseOverallAccuracy?: (number | null)[];
   phaseAvgScore: number[];
 }
 
@@ -799,6 +802,7 @@ export interface ReportPhaseAnalysis {
   unansweredCount: number;
   pendingCount: number;
   accuracyRate: number;
+  overallAccuracyRate?: number;
   avgScore: number;
   avgElapsedSeconds: number;
   mostCommonAnswerText: string | null;
@@ -818,6 +822,7 @@ export interface ReportParticipantAnswer {
   maxScore: number;
   classAvgScore: number;
   classAccuracyRate: number;
+  classOverallAccuracyRate?: number;
   elapsedSeconds: number | null;
   timeSeconds: number;
   givenAnswerText: string;
@@ -843,6 +848,7 @@ export interface ReportParticipantAnalysis {
   unansweredCount: number;
   pendingCount: number;
   accuracyRate: number;
+  overallAccuracyRate?: number;
   totalElapsedSeconds: number;
   avgElapsedSeconds: number;
   answers: ReportParticipantAnswer[];
@@ -857,6 +863,7 @@ export interface ReportOverview {
   minAchievedScore: number;
   medianScore: number;
   accuracyRate: number;
+  overallAccuracyRate?: number;
   totalSubmissions: number;
   totalGraded: number;
   totalCorrect: number;
