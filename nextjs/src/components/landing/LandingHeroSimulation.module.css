@@ -1,0 +1,56 @@
+.frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--ink-800);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  background: var(--surface-card);
+  overflow: clip;
+  position: relative;
+}
+
+.stageFill {
+  width: 100%;
+  height: 100%;
+}
+
+.skeleton {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-page);
+}
+
+.skeletonBar {
+  height: 36px;
+  background: var(--ink-900);
+  flex-shrink: 0;
+}
+
+.skeletonBody {
+  flex: 1;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.skeletonPrompt {
+  height: 92px;
+  border-radius: var(--radius-l);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.skeletonGrid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.skeletonTile {
+  border-radius: var(--radius-m);
+  background: var(--surface-sunken);
+}

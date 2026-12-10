@@ -220,8 +220,10 @@ public class UserProfileService(
                 // Sobre o que foi corrigido, nao sobre o que foi enviado: uma resposta de IA ainda
                 // pendente nao conta como erro.
                 match.Stats.AccuracyRate,
+                match.Stats.OverallAccuracyRate,
                 // Array com Accuracy de cada phase
                 match.Stats.PhaseAccuracy,
+                match.Stats.PhaseOverallAccuracy,
                 // Array com AvgScore de cada phase
                 match.Stats.PhaseAvgScore,
                 LabelFormatter.DurationLabel(match.FinishedAt - match.StartedAt)))

@@ -17,7 +17,13 @@ import {
   QUESTION_FLAG_META,
 } from './insights/insightLabels';
 import { IntegritySection } from './insights/IntegritySection';
-import { QuestionQualitySection } from './insights/QuestionQualitySection';
+import {
+  computeEffectivePhaseTiming,
+  PhasePaceMap,
+  PsychometricMap,
+  QuestionDiagnosticCard,
+  QuestionQualitySection,
+} from './insights/QuestionQualitySection';
 import { MatchReportExportDocument } from './MatchReportExportDocument';
 import { PdfExportModal } from './pdf-export/PdfExportModal';
 import {
@@ -57,6 +63,31 @@ function accuracyColor(value: number): string {
   return 'var(--accent-danger)';
 }
 
+function phaseScorePct(avgScore: number, maxScore: number): number {
+  if (maxScore <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((avgScore / maxScore) * 100)));
+}
+
+function phaseTimePct(
+  avgElapsedSeconds: number,
+  timeSeconds: number,
+  fallbackMaxSeconds: number,
+): number {
+  const denom = timeSeconds > 0 ? timeSeconds : fallbackMaxSeconds;
+  if (denom <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((avgElapsedSeconds / denom) * 100)));
+}
+
+function phaseOverallAccuracyPct(
+  correctCount: number,
+  incorrectCount: number,
+  unansweredCount: number,
+): number {
+  const total = correctCount + incorrectCount + unansweredCount;
+  if (total <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((correctCount / total) * 100)));
+}
+
 interface MatchReportViewProps {
   report: MatchReport;
   isLeader?: boolean;
@@ -73,6 +104,9 @@ export function MatchReportView({
   user = null,
 }: MatchReportViewProps) {
   const [activeTab, setActiveTab] = useState<TabKey>('phases');
+  const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(
+    () => report.phases[0]?.phaseId ?? null,
+  );
   const [aiReviewOverride, setAiReviewOverride] = useState<ReportAiReview | null>(null);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [pdfOptions, setPdfOptions] = useState<PdfExportOptions>(DEFAULT_PDF_EXPORT_OPTIONS);
@@ -294,18 +328,36 @@ export function MatchReportView({
           <div className={styles.topBar}>
             <div className={styles.exportActions}>
               {process.env.NODE_ENV !== 'production' && (
-                <Link
-                  href={`/relatorios/preview?token=${encodeURIComponent(report.shareToken)}`}
-                  className={styles.devPreviewLink}
-                  title="Abrir visualizador com Hot-Reload para editar o layout da folha A4"
-                >
-                  Prévia A4 (Dev)
-                </Link>
+                <>
+                  <Link
+                    href={`/relatorios/preview/playback?token=${encodeURIComponent(report.shareToken)}`}
+                    className={styles.devPreviewLink}
+                    title="Abrir estúdio de Playback (Dev)"
+                  >
+                    Playback (Dev)
+                  </Link>
+                  <Link
+                    href={`/relatorios/preview?token=${encodeURIComponent(report.shareToken)}`}
+                    className={styles.devPreviewLink}
+                    title="Abrir visualizador com Hot-Reload para editar o layout da folha A4"
+                  >
+                    Prévia A4 (Dev)
+                  </Link>
+                </>
               )}
               <Button variant="secondary" size="sm" onClick={() => void copyShareLink()}>
                 <Icon.Copy size={15} />
                 Copiar link seguro
               </Button>
+              {effectiveReport.shareToken && (
+                <Link
+                  href={`/relatorios/${effectiveReport.shareToken}/playback`}
+                  className={styles.topBarPlaybackBtn}
+                >
+                  <Icon.Film size={15} />
+                  Ver Playback da Partida
+                </Link>
+              )}
               <Button
                 variant="secondary"
                 size="sm"
@@ -466,7 +518,7 @@ export function MatchReportView({
 
           {activeTab === 'phases' && (
             <section className={styles.tabContent}>
-              <div className={styles.phaseChartCard}>
+              {/* <div className={styles.phaseChartCard}>
                 <h2 className={styles.sectionTitle}>Curva de Acerto por Fase</h2>
                 <div className={styles.phaseBars}>
                   {effectiveReport.phases.map((ph) => (
@@ -487,15 +539,266 @@ export function MatchReportView({
                     </div>
                   ))}
                 </div>
+              </div> */}
+
+              {/* <div className={styles.phaseChartCard}>
+                <div className={styles.chartHeader}>
+                  <div>
+                    <h2 className={styles.sectionTitle}>Curva de Tempo de Resposta por Fase</h2>
+                    <p className={styles.sectionHint}>
+                      Tempo médio de resposta em relação ao tempo limite de cada fase.
+                    </p>
+                  </div>
+                </div>
+                <div className={styles.phaseBars}>
+                  {(() => {
+                    const fallbackMaxSeconds = Math.max(
+                      1,
+                      ...effectiveReport.phases.map((p) => p.avgElapsedSeconds),
+                    );
+                    return effectiveReport.phases.map((ph) => {
+                      const pct = phaseTimePct(
+                        ph.avgElapsedSeconds,
+                        ph.timeSeconds,
+                        fallbackMaxSeconds,
+                      );
+                      const tooltip =
+                        ph.timeSeconds > 0
+                          ? `${ph.name}: ${ph.avgElapsedSeconds}s de ${ph.timeSeconds}s (${pct}%)`
+                          : `${ph.name}: ${ph.avgElapsedSeconds}s`;
+
+                      return (
+                        <div key={ph.phaseId} className={styles.phaseBarCol} title={tooltip}>
+                          <span className={styles.phaseBarPct}>{ph.avgElapsedSeconds}s</span>
+                          <div className={styles.phaseBarTrack}>
+                            <div
+                              className={styles.phaseBarFill}
+                              style={{
+                                height: `${Math.max(6, pct)}%`,
+                                background: 'var(--accent-primary)',
+                              }}
+                            />
+                          </div>
+                          <span className={styles.phaseBarLabel} title={ph.name}>
+                            F{ph.phaseNumber}
+                          </span>
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+              </div> */}
+
+              {/* <div className={styles.phaseChartCard}>
+                <div className={styles.chartHeader}>
+                  <div>
+                    <h2 className={styles.sectionTitle}>Curva de Pontos Médios por Fase</h2>
+                    <p className={styles.sectionHint}>
+                      Pontuação média da turma proporcional à pontuação máxima de cada fase.
+                    </p>
+                  </div>
+                </div>
+                <div className={styles.phaseBars}>
+                  {effectiveReport.phases.map((ph) => {
+                    const pct = phaseScorePct(ph.avgScore, ph.maxScore);
+                    const tooltip = `${ph.name}: ${ph.avgScore} / ${ph.maxScore} pts (${pct}%)`;
+                    return (
+                      <div key={ph.phaseId} className={styles.phaseBarCol} title={tooltip}>
+                        <span className={styles.phaseBarPct}>{ph.avgScore}</span>
+                        <div className={styles.phaseBarTrack}>
+                          <div
+                            className={styles.phaseBarFill}
+                            style={{
+                              height: `${Math.max(6, pct)}%`,
+                              background: 'var(--accent-streak)',
+                            }}
+                          />
+                        </div>
+                        <span className={styles.phaseBarLabel} title={ph.name}>
+                          F{ph.phaseNumber}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div> */}
+
+              <div className={styles.phaseChartCard}>
+                <div className={styles.chartHeader}>
+                  <div>
+                    <h2 className={styles.sectionTitle}>
+                      Curva Unificada: Acerto × Pontos Médios por Fase
+                    </h2>
+                    <p className={styles.sectionHint}>
+                      Barras sobrepostas de taxa de acerto entre os que enviaram (%) e pontos médios (% do máximo), acompanhadas da taxa de acerto considerando não envios.
+                    </p>
+                  </div>
+                  <div className={styles.chartLegend}>
+                    <span className={styles.chartLegendItem}>
+                      <span
+                        className={styles.chartLegendSwatch}
+                        style={{ background: 'var(--accent-success)' }}
+                      />
+                      Taxa de acerto (enviados)
+                    </span>
+                    <span className={styles.chartLegendItem}>
+                      <span
+                        className={styles.chartLegendSwatch}
+                        style={{ background: 'var(--accent-streak)' }}
+                      />
+                      Pontos médios (pts)
+                    </span>
+                    <span className={styles.chartLegendItem}>
+                      <span
+                        className={cx(styles.chartLegendSwatch, styles.chartLegendSwatchDotted)}
+                      />
+                      Taxa de acerto (c/ não envios)
+                    </span>
+                  </div>
+                </div>
+                <div
+                  className={styles.phaseBars}
+                  role="tablist"
+                  aria-label="Selecionar fase para ver detalhes"
+                >
+                  {effectiveReport.phases.map((ph) => {
+                    const isSelected =
+                      (selectedPhaseId ?? effectiveReport.phases[0]?.phaseId) === ph.phaseId;
+                    const scorePct = phaseScorePct(ph.avgScore, ph.maxScore);
+                    const overallAccuracyPct =
+                      ph.overallAccuracyRate ??
+                      phaseOverallAccuracyPct(
+                        ph.correctCount,
+                        ph.incorrectCount,
+                        ph.unansweredCount,
+                      );
+                    const totalWithUnanswered =
+                      ph.correctCount + ph.incorrectCount + ph.unansweredCount;
+                    const allZero =
+                      ph.accuracyRate <= 0 && ph.avgScore <= 0 && overallAccuracyPct <= 0;
+
+                    const layers = [
+                      {
+                        key: 'accuracy',
+                        pct: ph.accuracyRate,
+                        color: 'var(--accent-success)',
+                        order: 0,
+                      },
+                      {
+                        key: 'score',
+                        pct: scorePct,
+                        color: 'var(--accent-streak)',
+                        order: 1,
+                      },
+                    ]
+                      .filter((layer) => layer.pct > 0)
+                      .sort((a, b) => b.pct - a.pct || a.order - b.order);
+
+                    const tooltip = [
+                      ph.name,
+                      `Taxa de acerto (enviados): ${ph.accuracyRate}%`,
+                      `Pontos médios: ${ph.avgScore} / ${ph.maxScore} pts (${scorePct}%)`,
+                      `Taxa de acerto (c/ não envios): ${overallAccuracyPct}% (${ph.correctCount} de ${totalWithUnanswered})`,
+                    ].join('\n');
+
+                    return (
+                      <button
+                        key={ph.phaseId}
+                        type="button"
+                        role="tab"
+                        id={`phase-tab-${ph.phaseId}`}
+                        aria-selected={isSelected}
+                        aria-controls={`phase-panel-${ph.phaseId}`}
+                        onClick={() => setSelectedPhaseId(ph.phaseId)}
+                        className={cx(
+                          styles.phaseBarCol,
+                          styles.phaseBarTab,
+                          isSelected && styles.phaseBarTabActive,
+                        )}
+                        title={tooltip}
+                      >
+                        <div className={styles.phaseStackedVals}>
+                          <span
+                            className={styles.phaseStackedVal}
+                            style={{
+                              color: allZero ? 'var(--text-secondary)' : 'var(--accent-success)',
+                            }}
+                          >
+                            {ph.accuracyRate}%
+                          </span>
+                          <span
+                            className={styles.phaseStackedVal}
+                            style={{
+                              color: allZero ? 'var(--text-secondary)' : 'var(--accent-streak)',
+                            }}
+                          >
+                            {ph.avgScore}
+                          </span>
+                          <span className={styles.phaseStackedValMuted}>
+                            {overallAccuracyPct}%
+                          </span>
+                        </div>
+                        <div className={styles.phaseCompositeTrack}>
+                          <div className={styles.phaseOverlayTrack}>
+                            {allZero ? (
+                              <div
+                                className={cx(styles.phaseOverlayFill, styles.phaseOverlayEmpty)}
+                                style={{ height: '16%' }}
+                              />
+                            ) : (
+                              layers.map((layer) => (
+                                <div
+                                  key={layer.key}
+                                  className={styles.phaseOverlayFill}
+                                  style={{
+                                    height: `${Math.max(6, layer.pct)}%`,
+                                    background: layer.color,
+                                  }}
+                                />
+                              ))
+                            )}
+                          </div>
+                          <div className={styles.phaseSideTrack}>
+                            {allZero ? (
+                              <div
+                                className={cx(styles.phaseOverlayFill, styles.phaseSideEmpty)}
+                                style={{ height: '16%' }}
+                              />
+                            ) : overallAccuracyPct > 0 ? (
+                              <div
+                                className={cx(styles.phaseOverlayFill, styles.phaseSideDotted)}
+                                style={{ height: `${Math.max(6, overallAccuracyPct)}%` }}
+                              />
+                            ) : null}
+                          </div>
+                        </div>
+                        <span className={styles.phaseBarLabel} title={ph.name}>
+                          F{ph.phaseNumber}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className={styles.phaseList}>
-                {effectiveReport.phases.map((ph) => {
-                  const meta = KIND_META[ph.kind];
-                  const qInsight = questionInsightByPhaseId.get(ph.phaseId);
-                  const aiPhase = aiByPhaseId.get(ph.phaseId);
+              {(() => {
+                const ph =
+                  effectiveReport.phases.find((item) => item.phaseId === selectedPhaseId) ??
+                  effectiveReport.phases[0] ??
+                  null;
+                if (!ph) return null;
 
-                  return (
+                const meta = KIND_META[ph.kind];
+                const qInsight = questionInsightByPhaseId.get(ph.phaseId);
+                const aiPhase = aiByPhaseId.get(ph.phaseId);
+
+                return (
+                  <div
+                    role="tabpanel"
+                    id={`phase-panel-${ph.phaseId}`}
+                    aria-labelledby={`phase-tab-${ph.phaseId}`}
+                    className={styles.phaseList}
+                  >
                     <article key={ph.phaseId} className={styles.phaseCard}>
                       <div className={styles.phaseHead}>
                         <div className={styles.phaseTitleGroup}>
@@ -520,6 +823,15 @@ export function MatchReportView({
                           <span className={styles.phaseStatText}>
                             Tempo médio: <strong>{ph.avgElapsedSeconds}s</strong>
                           </span>
+                          {effectiveReport.shareToken && (
+                            <Link
+                              href={`/relatorios/${effectiveReport.shareToken}/playback?phase=${encodeURIComponent(ph.phaseId)}&view=collective`}
+                              className={styles.playbackPhaseBtn}
+                            >
+                              <Icon.Film size={14} />
+                              Abrir Playback da Fase
+                            </Link>
+                          )}
                         </div>
                       </div>
 
@@ -619,9 +931,28 @@ export function MatchReportView({
                         </div>
                       )}
                     </article>
-                  );
-                })}
-              </div>
+
+                    {qInsight && (
+                      <QuestionDiagnosticCard
+                        question={qInsight}
+                        phase={ph}
+                        timing={computeEffectivePhaseTiming(ph, effectiveReport.participants)}
+                        ai={aiPhase}
+                        showHeader={false}
+                      />
+                    )}
+
+                    <PhasePaceMap phase={ph} participants={effectiveReport.participants} />
+
+                    {qInsight && (
+                      <PsychometricMap
+                        questions={[qInsight]}
+                        phaseById={new Map([[ph.phaseId, ph]])}
+                      />
+                    )}
+                  </div>
+                );
+              })()}
             </section>
           )}
 
@@ -712,6 +1043,16 @@ export function MatchReportView({
                           </td>
                           <td>
                             <div className={styles.rowActions}>
+                              {effectiveReport.shareToken && (
+                                <Link
+                                  href={`/relatorios/${effectiveReport.shareToken}/playback?view=individual&participant=${encodeURIComponent(p.participantId)}`}
+                                  className={styles.actionLinkBtn}
+                                  title={`Abrir playback individual de ${p.displayName}`}
+                                >
+                                  <Icon.Film size={14} />
+                                  Playback
+                                </Link>
+                              )}
                               <Link
                                 href={`/relatorios/individual/${p.accessToken}`}
                                 className={styles.actionLinkBtn}
@@ -757,8 +1098,19 @@ export function MatchReportView({
                         <th className={styles.stickyColPlayer}>Participante</th>
                         <th className={styles.stickyColTotal}>Total</th>
                         {effectiveReport.phases.map((ph) => (
-                          <th key={ph.phaseId} title={ph.name}>
-                            F{ph.phaseNumber}: {ph.name}
+                          <th key={ph.phaseId} title={`Abrir playback da fase: ${ph.name}`}>
+                            {effectiveReport.shareToken ? (
+                              <Link
+                                href={`/relatorios/${effectiveReport.shareToken}/playback?phase=${encodeURIComponent(ph.phaseId)}&view=collective`}
+                                className={styles.matrixPhaseLink}
+                              >
+                                F{ph.phaseNumber}: {ph.name}
+                              </Link>
+                            ) : (
+                              <>
+                                F{ph.phaseNumber}: {ph.name}
+                              </>
+                            )}
                           </th>
                         ))}
                       </tr>
@@ -780,19 +1132,49 @@ export function MatchReportView({
                             </td>
                             {effectiveReport.phases.map((ph) => {
                               const ans = ansByPhase.get(ph.phaseId);
+                              const cellPlaybackHref = effectiveReport.shareToken
+                                ? `/relatorios/${effectiveReport.shareToken}/playback?phase=${encodeURIComponent(ph.phaseId)}&view=individual&participant=${encodeURIComponent(p.participantId)}`
+                                : null;
+
                               if (!ans || !ans.submitted) {
                                 return (
                                   <td key={ph.phaseId} className={styles.cellUnanswered}>
-                                    <span className={styles.cellMain}>—</span>
-                                    <span className={styles.cellSub}>Em branco</span>
+                                    {cellPlaybackHref ? (
+                                      <Link
+                                        href={cellPlaybackHref}
+                                        className={styles.matrixCellLink}
+                                        title={`Ver playback de ${p.displayName} na Fase ${ph.phaseNumber}`}
+                                      >
+                                        <span className={styles.cellMain}>—</span>
+                                        <span className={styles.cellSub}>Em branco</span>
+                                      </Link>
+                                    ) : (
+                                      <>
+                                        <span className={styles.cellMain}>—</span>
+                                        <span className={styles.cellSub}>Em branco</span>
+                                      </>
+                                    )}
                                   </td>
                                 );
                               }
                               if (ans.grading === 'pending') {
                                 return (
                                   <td key={ph.phaseId} className={styles.cellPending}>
-                                    <span className={styles.cellMain}>⏳ Pendente</span>
-                                    <span className={styles.cellSub}>{ans.givenAnswerText}</span>
+                                    {cellPlaybackHref ? (
+                                      <Link
+                                        href={cellPlaybackHref}
+                                        className={styles.matrixCellLink}
+                                        title={`Ver playback de ${p.displayName} na Fase ${ph.phaseNumber}`}
+                                      >
+                                        <span className={styles.cellMain}>⏳ Pendente</span>
+                                        <span className={styles.cellSub}>{ans.givenAnswerText}</span>
+                                      </Link>
+                                    ) : (
+                                      <>
+                                        <span className={styles.cellMain}>⏳ Pendente</span>
+                                        <span className={styles.cellSub}>{ans.givenAnswerText}</span>
+                                      </>
+                                    )}
                                   </td>
                                 );
                               }
@@ -801,12 +1183,29 @@ export function MatchReportView({
                                   key={ph.phaseId}
                                   className={ans.correct ? styles.cellCorrect : styles.cellWrong}
                                 >
-                                  <span className={styles.cellMain}>
-                                    {ans.correct ? '✓' : '✗'} {ans.score} pts ({ans.elapsedSeconds}s)
-                                  </span>
-                                  <span className={styles.cellSub} title={ans.givenAnswerText}>
-                                    {ans.givenAnswerText}
-                                  </span>
+                                  {cellPlaybackHref ? (
+                                    <Link
+                                      href={cellPlaybackHref}
+                                      className={styles.matrixCellLink}
+                                      title={`Ver playback de ${p.displayName} na Fase ${ph.phaseNumber}: ${ans.givenAnswerText}`}
+                                    >
+                                      <span className={styles.cellMain}>
+                                        {ans.correct ? '✓' : '✗'} {ans.score} pts ({ans.elapsedSeconds}s)
+                                      </span>
+                                      <span className={styles.cellSub}>
+                                        {ans.givenAnswerText}
+                                      </span>
+                                    </Link>
+                                  ) : (
+                                    <>
+                                      <span className={styles.cellMain}>
+                                        {ans.correct ? '✓' : '✗'} {ans.score} pts ({ans.elapsedSeconds}s)
+                                      </span>
+                                      <span className={styles.cellSub} title={ans.givenAnswerText}>
+                                        {ans.givenAnswerText}
+                                      </span>
+                                    </>
+                                  )}
                                 </td>
                               );
                             })}

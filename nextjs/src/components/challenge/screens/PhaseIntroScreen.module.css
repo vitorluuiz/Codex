@@ -17,6 +17,12 @@
   user-select: none;
 }
 
+.screenEmbedded {
+  position: absolute;
+  min-height: var(--stage-min-height, 100%);
+  z-index: 20;
+}
+
 .screenExit {
   opacity: 0;
   transform: scale(1.05);

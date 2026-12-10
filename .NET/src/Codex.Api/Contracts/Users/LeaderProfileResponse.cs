@@ -27,6 +27,8 @@ public record LeaderMatchSummaryDto(
     int MaxAvgScore,
     int MaxScore,
     int AccuracyRate,
+    int OverallAccuracyRate,
     IReadOnlyList<int?> PhaseAccuracy,
+    IReadOnlyList<int?> PhaseOverallAccuracy,
     IReadOnlyList<int?> PhaseAvgScore,
     string DurationLabel);

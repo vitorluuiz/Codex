@@ -7,6 +7,8 @@ import type {
   ReportParticipantAnalysis,
   ReportParticipantAnswer,
   ReportPhaseAnalysis,
+  ReportPhasePlaybackContent,
+  ReportRawAnswerPayload,
 } from '@/lib/types';
 
 function makePhase(
@@ -23,6 +25,7 @@ function makePhase(
   incorrectCount: number,
   options: ReportOptionDistribution[] = [],
   unansweredCount = 0,
+  playbackContent?: ReportPhasePlaybackContent,
 ): ReportPhaseAnalysis {
   return {
     phaseId: id,
@@ -47,6 +50,7 @@ function makePhase(
     avgElapsedSeconds,
     mostCommonAnswerText: correctAnswerText,
     optionDistribution: options,
+    playbackContent,
   };
 }
 
@@ -57,6 +61,8 @@ function makeAnswer(
   elapsed: number | null,
   givenAnswer: string,
   submitted = true,
+  rawAnswer?: ReportRawAnswerPayload | null,
+  elapsedMs?: number | null,
 ): ReportParticipantAnswer {
   return {
     phaseId: phase.phaseId,
@@ -72,10 +78,12 @@ function makeAnswer(
     classAvgScore: phase.avgScore,
     classAccuracyRate: phase.accuracyRate,
     elapsedSeconds: submitted ? elapsed : null,
+    elapsedMs: submitted ? (elapsedMs ?? (elapsed !== null ? elapsed * 1000 : null)) : null,
     timeSeconds: phase.timeSeconds,
     givenAnswerText: submitted ? givenAnswer : 'Não respondeu',
     correctAnswerText: phase.correctAnswerText,
     explanation: null,
+    rawAnswer: submitted ? (rawAnswer ?? null) : null,
   };
 }
 
@@ -98,6 +106,15 @@ const mockPhases: ReportPhaseAnalysis[] = [
       { optionId: 'opt-3', label: 'O(n)', count: 0, percentage: 0, isCorrect: false },
       { optionId: 'opt-4', label: 'O(n²)', count: 0, percentage: 0, isCorrect: false },
     ],
+    0,
+    {
+      options: [
+        { id: 'opt-1', label: 'O(1) tempo constante', isCorrect: true },
+        { id: 'opt-2', label: 'O(log n)', isCorrect: false },
+        { id: 'opt-3', label: 'O(n)', isCorrect: false },
+        { id: 'opt-4', label: 'O(n²)', isCorrect: false },
+      ],
+    },
   ),
   makePhase(
     'phase-2-fill',
@@ -111,19 +128,40 @@ const mockPhases: ReportPhaseAnalysis[] = [
     18,
     5,
     0,
+    [],
+    0,
+    {
+      segments: [
+        { type: 'text', value: 'Uma pilha (stack) opera pelo princípio de' },
+        { type: 'blank', index: 0 },
+        { type: 'text', value: '(primeiro a entrar é o último a sair).' },
+      ],
+      words: ['LIFO', 'FIFO', 'LRU', 'BFS'],
+      correctWords: ['LIFO'],
+    },
   ),
   makePhase(
     'phase-3-code',
     3,
     'Função de Inversão de String',
     'code',
-    'Escreva uma função que inverta uma string sem utilizar métodos nativos reversos.',
+    'Escreva uma função `solucao(entrada)` que inverta uma string sem utilizar métodos nativos reversos.',
     'Iterar do fim ao início concatenando caracteres ou two-pointers',
     60,
     60,
     45,
     3,
     2,
+    [],
+    0,
+    {
+      starterCode: 'function solucao(entrada) {\n  \n}',
+      testCases: 'Entrada: codex\nSaída: xedoc\n\nEntrada: algoritmo\nSaída: omtirogla',
+      examples: [
+        { input: 'codex', output: 'xedoc' },
+        { input: 'algoritmo', output: 'omtirogla' },
+      ],
+    },
   ),
   makePhase(
     'phase-4-text',
@@ -139,6 +177,10 @@ const mockPhases: ReportPhaseAnalysis[] = [
     2,
     [],
     1,
+    {
+      expectedAnswer:
+        'Threads pertencentes ao mesmo processo compartilham o espaço de endereçamento (heap e variáveis globais), enquanto processos distintos possuem espaços de memória isolados pelo sistema operacional.',
+    },
   ),
 ];
 
@@ -156,8 +198,10 @@ function makeParticipant(
     correct: boolean;
     score: number;
     elapsed: number | null;
+    elapsedMs?: number | null;
     text: string;
     submitted?: boolean;
+    rawAnswer?: ReportRawAnswerPayload | null;
   }>,
 ): ReportParticipantAnalysis {
   const unansweredCount = answersDef.filter((a) => a.submitted === false).length;
@@ -184,40 +228,215 @@ function makeParticipant(
     avgElapsedSeconds: Math.round((elapsed / 4) * 10) / 10,
     answers: mockPhases.map((phase, idx) => {
       const a = answersDef[idx]!;
-      return makeAnswer(phase, a.correct, a.score, a.elapsed, a.text, a.submitted ?? true);
+      return makeAnswer(
+        phase,
+        a.correct,
+        a.score,
+        a.elapsed,
+        a.text,
+        a.submitted ?? true,
+        a.rawAnswer,
+        a.elapsedMs,
+      );
     }),
   };
 }
 
 const mockParticipants: ReportParticipantAnalysis[] = [
   makeParticipant('p-1', 'u-1', 'Ana Beatriz Souza', 1, 'token-ana-123', 1, 375, 4, 84, [
-    { correct: true, score: 100, elapsed: 12, text: 'O(1) tempo constante' },
-    { correct: true, score: 100, elapsed: 14, text: 'LIFO' },
-    { correct: true, score: 95, elapsed: 32, text: 'function reverse(s) { let r = ""; ... }' },
-    { correct: true, score: 80, elapsed: 26, text: 'Threads compartilham memória do processo.' },
+    {
+      correct: true,
+      score: 100,
+      elapsed: 12,
+      elapsedMs: 12000,
+      text: 'O(1) tempo constante',
+      rawAnswer: { kind: 'quiz', optionId: 'opt-1' },
+    },
+    {
+      correct: true,
+      score: 100,
+      elapsed: 14,
+      elapsedMs: 14000,
+      text: 'LIFO',
+      rawAnswer: { kind: 'fill', blanks: ['LIFO'] },
+    },
+    {
+      correct: true,
+      score: 95,
+      elapsed: 32,
+      elapsedMs: 32000,
+      text: 'function reverse(s) { let r = ""; ... }',
+      rawAnswer: {
+        kind: 'code',
+        languageId: 'js',
+        source:
+          'function solucao(entrada) {\n  let rev = "";\n  for (let i = entrada.length - 1; i >= 0; i--) {\n    rev += entrada[i];\n  }\n  return rev;\n}',
+      },
+    },
+    {
+      correct: true,
+      score: 80,
+      elapsed: 26,
+      elapsedMs: 26000,
+      text: 'Threads compartilham memória do processo.',
+      rawAnswer: {
+        kind: 'text',
+        value:
+          'Threads pertencem ao mesmo processo e compartilham heap e variáveis globais, enquanto processos possuem espaços de endereçamento isolados pelo sistema operacional.',
+      },
+    },
   ]),
   makeParticipant('p-2', 'u-2', 'Carlos Eduardo Ramos', 2, 'token-carlos-456', 2, 320, 3, 98, [
-    { correct: true, score: 100, elapsed: 15, text: 'O(1) tempo constante' },
-    { correct: true, score: 100, elapsed: 16, text: 'LIFO' },
-    { correct: true, score: 80, elapsed: 40, text: 'Two-pointer swap' },
-    { correct: false, score: 40, elapsed: 27, text: 'Ambos isolam memória.' },
+    {
+      correct: true,
+      score: 100,
+      elapsed: 15,
+      elapsedMs: 15150,
+      text: 'O(1) tempo constante',
+      rawAnswer: { kind: 'quiz', optionId: 'opt-1' },
+    },
+    {
+      correct: true,
+      score: 100,
+      elapsed: 16,
+      elapsedMs: 16200,
+      text: 'LIFO',
+      rawAnswer: { kind: 'fill', blanks: ['LIFO'] },
+    },
+    {
+      correct: true,
+      score: 80,
+      elapsed: 40,
+      elapsedMs: 40300,
+      text: 'Two-pointer swap',
+      rawAnswer: {
+        kind: 'code',
+        languageId: 'js',
+        source:
+          'function solucao(entrada) {\n  const arr = [...entrada];\n  let l = 0, r = arr.length - 1;\n  while (l < r) {\n    [arr[l], arr[r]] = [arr[r], arr[l]];\n    l++; r--;\n  }\n  return arr.join("");\n}',
+      },
+    },
+    {
+      correct: false,
+      score: 40,
+      elapsed: 27,
+      elapsedMs: 27400,
+      text: 'Ambos isolam memória.',
+      rawAnswer: {
+        kind: 'text',
+        value: 'Tanto threads quanto processos possuem memória completamente isolada.',
+      },
+    },
   ]),
   makeParticipant('p-3', null, 'Mariana Lima (Convidada)', 3, 'token-mariana-789', 3, 290, 3, 110, [
-    { correct: true, score: 100, elapsed: 11, text: 'O(1) tempo constante' },
-    { correct: true, score: 100, elapsed: 19, text: 'LIFO' },
-    { correct: false, score: 20, elapsed: 48, text: 's.split("").reverse().join("")' },
-    { correct: true, score: 70, elapsed: 32, text: 'Threads compartilham o mesmo espaço.' },
+    {
+      correct: true,
+      score: 100,
+      elapsed: 11,
+      elapsedMs: 11200,
+      text: 'O(1) tempo constante',
+      rawAnswer: { kind: 'quiz', optionId: 'opt-1' },
+    },
+    {
+      correct: true,
+      score: 100,
+      elapsed: 19,
+      elapsedMs: 19050,
+      text: 'LIFO',
+      rawAnswer: { kind: 'fill', blanks: ['LIFO'] },
+    },
+    {
+      correct: false,
+      score: 20,
+      elapsed: 48,
+      elapsedMs: 48100,
+      text: 's.split("").reverse().join("")',
+      rawAnswer: {
+        kind: 'code',
+        languageId: 'js',
+        source: 'function solucao(entrada) {\n  return entrada.split("").reverse().join("");\n}',
+      },
+    },
+    {
+      correct: true,
+      score: 70,
+      elapsed: 32,
+      elapsedMs: 32200,
+      text: 'Threads compartilham o mesmo espaço.',
+      rawAnswer: {
+        kind: 'text',
+        value: 'Threads compartilham o mesmo espaço de memória do processo pai; processos não.',
+      },
+    },
   ]),
   makeParticipant('p-4', 'u-4', 'Lucas Nogueira', 4, 'token-lucas-101', 4, 280, 3, 122, [
-    { correct: true, score: 100, elapsed: 16, text: 'O(1) tempo constante' },
-    { correct: true, score: 100, elapsed: 22, text: 'LIFO' },
-    { correct: true, score: 65, elapsed: 52, text: 'Recursão com substrings' },
-    { correct: false, score: 15, elapsed: 32, text: 'Não soube detalhar.' },
+    {
+      correct: true,
+      score: 100,
+      elapsed: 16,
+      elapsedMs: 16400,
+      text: 'O(1) tempo constante',
+      rawAnswer: { kind: 'quiz', optionId: 'opt-1' },
+    },
+    {
+      correct: true,
+      score: 100,
+      elapsed: 22,
+      elapsedMs: 22100,
+      text: 'LIFO',
+      rawAnswer: { kind: 'fill', blanks: ['LIFO'] },
+    },
+    {
+      correct: true,
+      score: 65,
+      elapsed: 52,
+      elapsedMs: 52300,
+      text: 'Recursão com substrings',
+      rawAnswer: {
+        kind: 'code',
+        languageId: 'js',
+        source:
+          'function solucao(entrada) {\n  if (entrada.length <= 1) return entrada;\n  return solucao(entrada.slice(1)) + entrada[0];\n}',
+      },
+    },
+    {
+      correct: false,
+      score: 15,
+      elapsed: 32,
+      elapsedMs: 32800,
+      text: 'Não soube detalhar.',
+      rawAnswer: { kind: 'text', value: 'Acho que processos são mais rápidos que threads.' },
+    },
   ]),
   makeParticipant('p-5', null, 'Gabriel Martins (Convidado)', 5, 'token-gabriel-202', 5, 130, 1, 150, [
-    { correct: false, score: 0, elapsed: 14, text: 'O(log n)' },
-    { correct: true, score: 100, elapsed: 18, text: 'LIFO' },
-    { correct: false, score: 30, elapsed: 58, text: 'Loop incompleto' },
+    {
+      correct: false,
+      score: 0,
+      elapsed: 14,
+      elapsedMs: 14350,
+      text: 'O(log n)',
+      rawAnswer: { kind: 'quiz', optionId: 'opt-2' },
+    },
+    {
+      correct: true,
+      score: 100,
+      elapsed: 18,
+      elapsedMs: 18400,
+      text: 'LIFO',
+      rawAnswer: { kind: 'fill', blanks: ['LIFO'] },
+    },
+    {
+      correct: false,
+      score: 30,
+      elapsed: 58,
+      elapsedMs: 58200,
+      text: 'Loop incompleto',
+      rawAnswer: {
+        kind: 'code',
+        languageId: 'js',
+        source: 'function solucao(entrada) {\n  for (let i = 0; i < entrada.length; i++) {}\n}',
+      },
+    },
     { correct: false, score: 0, elapsed: null, text: 'Não respondeu', submitted: false },
   ]),
 ];
@@ -225,7 +444,7 @@ const mockParticipants: ReportParticipantAnalysis[] = [
 export const MOCK_DEV_MATCH_REPORT: MatchReport = {
   id: '01a06cc4-cf85-7f92-b5c1-f099545b0268',
   matchId: '01a06cc4-cf85-7f92-b5c1-f099545b0268',
-  schemaVersion: 2,
+  schemaVersion: 4,
   status: 'ready',
   shareToken: 'dev-preview-share-token-1234567890abcdef',
   roomCode: '742918',

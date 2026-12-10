@@ -319,6 +319,11 @@ export const Icon = {
       <line x1="17" y1="9" x2="23" y2="15" />
     </svg>
   ),
+  Expand: ({ size = 24, className }: IconProps) => (
+    <svg {...base(size, className)}>
+      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+    </svg>
+  ),
   /* --- Tipos de fase ------------------------------------------------------ */
   Quiz: ({ size = 24, className }: IconProps) => (
     <svg {...base(size, className)}>
@@ -341,6 +346,54 @@ export const Icon = {
     <svg {...base(size, className)}>
       <path d="M4 15h6M14 15h6" />
       <path d="M4 9h16" />
+    </svg>
+  ),
+  /* --- Controles de Playback / Estúdio ----------------------------------- */
+  SkipPrev: ({ size = 24, className }: IconProps) => (
+    <svg {...base(size, className)}>
+      <line x1="6" y1="6" x2="6" y2="18" />
+      <polygon points="18 6 9 12 18 18 18 6" fill="currentColor" stroke="none" />
+    </svg>
+  ),
+  SkipNext: ({ size = 24, className }: IconProps) => (
+    <svg {...base(size, className)}>
+      <line x1="18" y1="6" x2="18" y2="18" />
+      <polygon points="6 6 15 12 6 18 6 6" fill="currentColor" stroke="none" />
+    </svg>
+  ),
+  FastForward: ({ size = 24, className }: IconProps) => (
+    <svg {...base(size, className)}>
+      <polygon points="13 19 22 12 13 5 13 19" />
+      <polygon points="2 19 11 12 2 5 2 19" />
+    </svg>
+  ),
+  ZoomIn: ({ size = 24, className }: IconProps) => (
+    <svg {...base(size, className)}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="M21 21l-4.35-4.35" />
+      <path d="M11 8v6M8 11h6" />
+    </svg>
+  ),
+  ZoomOut: ({ size = 24, className }: IconProps) => (
+    <svg {...base(size, className)}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="M21 21l-4.35-4.35" />
+      <path d="M8 11h6" />
+    </svg>
+  ),
+  Film: ({ size = 24, className }: IconProps) => (
+    <svg {...base(size, className)}>
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <path d="M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5M7 12h10" />
+    </svg>
+  ),
+  Timeline: ({ size = 24, className }: IconProps) => (
+    <svg {...base(size, className)}>
+      <path d="M3 6h18M3 12h18M3 18h18" strokeOpacity="0.35" />
+      <rect x="5" y="4" width="7" height="4" rx="1" fill="currentColor" stroke="none" />
+      <rect x="11" y="10" width="8" height="4" rx="1" fill="currentColor" stroke="none" />
+      <rect x="4" y="16" width="10" height="4" rx="1" fill="currentColor" stroke="none" />
+      <line x1="14" y1="2" x2="14" y2="22" strokeWidth={2.2} />
     </svg>
   ),
 };

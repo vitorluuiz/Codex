@@ -128,6 +128,15 @@ export function ReportDevPreview({
         </div>
 
         <div className={styles.toolbarRight}>
+          <Link
+            href="/relatorios/preview/playback"
+            className={styles.backButton}
+            title="Abrir estúdio de Playback com telemetria sintética tecla a tecla"
+          >
+            <Icon.Film size={15} />
+            Estúdio Playback (Dev)
+          </Link>
+
           {/* Alternador de Modo de Exibição */}
           <div className={styles.segmentedControl}>
             <button

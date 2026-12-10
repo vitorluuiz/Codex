@@ -6,6 +6,10 @@ import { soundEffects } from '@/lib/audio/soundEffects';
 
 interface ConfettiBurstProps {
   theme?: string;
+  /** Confina o canvas de confetes ao elemento pai em vez da janela inteira. */
+  embedded?: boolean;
+  /** Evita tocar o efeito sonoro de acerto (ex.: landing page). */
+  silent?: boolean;
 }
 
 interface Particle {
@@ -37,11 +41,17 @@ const THEME_PALETTES: Record<string, string[]> = {
  * Explosão de confetes em Canvas 2D exibida quando o participante acerta o desafio
  * e a opção "Efeitos e confetes no acerto" (`showFeedbackAnimation`) está ativa.
  */
-export function ConfettiBurst({ theme = 'default' }: ConfettiBurstProps) {
+export function ConfettiBurst({
+  theme = 'default',
+  embedded = false,
+  silent = false,
+}: ConfettiBurstProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    soundEffects.playSuccess();
+    if (!silent) {
+      soundEffects.playSuccess();
+    }
 
     if (typeof window === 'undefined') return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
@@ -51,13 +61,25 @@ export function ConfettiBurst({ theme = 'default' }: ConfettiBurstProps) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let width = (canvas.width = window.innerWidth);
-    let height = (canvas.height = window.innerHeight);
+    const measure = () => {
+      if (embedded && canvas.parentElement) {
+        return {
+          w: canvas.parentElement.clientWidth || 800,
+          h: canvas.parentElement.clientHeight || 600,
+        };
+      }
+      return { w: window.innerWidth, h: window.innerHeight };
+    };
+
+    const initialSize = measure();
+    let width = (canvas.width = initialSize.w);
+    let height = (canvas.height = initialSize.h);
 
     const handleResize = () => {
       if (!canvas) return;
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
+      const next = measure();
+      width = canvas.width = next.w;
+      height = canvas.height = next.h;
     };
     window.addEventListener('resize', handleResize);
 
@@ -145,19 +167,19 @@ export function ConfettiBurst({ theme = 'default' }: ConfettiBurstProps) {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleResize);
     };
-  }, [theme]);
+  }, [theme, embedded, silent]);
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
       style={{
-        position: 'fixed',
+        position: embedded ? 'absolute' : 'fixed',
         inset: 0,
-        width: '100vw',
-        height: '100vh',
+        width: embedded ? '100%' : '100vw',
+        height: embedded ? '100%' : '100vh',
         pointerEvents: 'none',
-        zIndex: 95,
+        zIndex: embedded ? 15 : 95,
       }}
     />
   );

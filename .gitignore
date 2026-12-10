@@ -1,5 +1,10 @@
-# docker-compose secrets
+# docker-compose secrets & local prod override
 .env
+.env.prod
+docker-compose.prod.local.yml
+
+# local files
+*.local*
 
 # temp files
 .temp/

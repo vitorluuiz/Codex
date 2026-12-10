@@ -30,7 +30,13 @@ function renderStatement(statement: string): ReactNode {
   );
 }
 
-export function CodePlayer({ phase, disabled, onSubmit, matchId }: ChallengePlayerProps<CodePhase>) {
+export function CodePlayer({
+  phase,
+  disabled,
+  onSubmit,
+  matchId,
+  onRunCode,
+}: ChallengePlayerProps<CodePhase>) {
   const firstEnabled = phase.languages.find((language) => language.enabled) ?? phase.languages[0];
   const [languageId, setLanguageId] = useState(firstEnabled?.id ?? '');
   const [source, setSource] = useState(firstEnabled?.starterCode ?? '');
@@ -50,7 +56,10 @@ export function CodePlayer({ phase, disabled, onSubmit, matchId }: ChallengePlay
   function run() {
     startRun(async () => {
       setResult({ status: 'success', output: 'Executando...', testsPassed: null });
-      setResult(await runCodeAction(matchId, phase.id, languageId, source));
+      const runResult = onRunCode
+        ? await onRunCode(languageId, source)
+        : await runCodeAction(matchId, phase.id, languageId, source);
+      setResult(runResult);
     });
   }
 

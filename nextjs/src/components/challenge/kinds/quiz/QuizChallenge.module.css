@@ -2,7 +2,7 @@
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   border-top: 3px solid var(--phase-accent, var(--blue-500));
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-m);
   padding: clamp(24px, 4vw, 40px);
   box-shadow: var(--shadow-s);
   text-align: center;
@@ -19,7 +19,7 @@
 
 .question {
   font-family: var(--font-display);
-  font-weight: var(--fw-semibold);
+  font-weight: var(--fw-medium);
   font-size: clamp(22px, 3vw, 32px);
   color: var(--text-primary);
   line-height: var(--lh-tight);
@@ -32,17 +32,130 @@
   gap: 16px;
 }
 
+/* Modo 2 opções: duas cartas amplas lado a lado com conteúdo centralizado. */
+.tilesDuo {
+  flex: 1;
+  max-height: 360px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(180px, 1fr);
+  gap: clamp(16px, 2.5vw, 28px);
+}
+
+.tilesDuo .tile {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  min-height: 180px;
+  padding: clamp(28px, 4vw, 48px) clamp(24px, 3vw, 40px);
+  gap: clamp(14px, 2vw, 22px);
+  font-size: clamp(1.25rem, 2.2vw, 1.875rem);
+  line-height: var(--lh-snug);
+}
+
+.tilesDuo .tileIcon {
+  width: clamp(36px, 4vw, 52px);
+  height: clamp(36px, 4vw, 52px);
+}
+
+/* Modo 4 opções: grade 2×2 expandida com altura máxima controlada. */
+.tilesQuad {
+  flex: 1;
+  max-height: 480px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(140px, 1fr));
+  gap: clamp(16px, 2vw, 24px);
+}
+
+.tilesQuad .tile {
+  min-height: 140px;
+  padding: clamp(24px, 3vw, 36px) clamp(20px, 2.8vw, 32px);
+  gap: clamp(14px, 2vw, 20px);
+  font-size: clamp(1.125rem, 1.8vw, 1.5rem);
+  line-height: var(--lh-snug);
+}
+
+.tilesQuad .tileIcon {
+  width: clamp(28px, 2.8vw, 38px);
+  height: clamp(28px, 2.8vw, 38px);
+}
+
+/* Modo 8 opções: grade 4×2 no desktop (2×4 no tablet, 1×8 no mobile). */
+.tilesOct {
+  flex: 1;
+  max-height: 480px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(120px, 1fr));
+  gap: clamp(12px, 1.5vw, 18px);
+}
+
+.tilesOct .tile {
+  min-height: 120px;
+  padding: clamp(18px, 2vw, 26px) clamp(14px, 1.6vw, 20px);
+  gap: 12px;
+  font-size: clamp(0.95rem, 1.2vw, 1.125rem);
+  line-height: var(--lh-snug);
+}
+
+.tilesOct .tileIcon {
+  width: 24px;
+  height: 24px;
+}
+
+@media (max-width: 960px) {
+  .tilesOct {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(4, minmax(96px, 1fr));
+    max-height: 560px;
+  }
+
+  .tilesOct .tile {
+    min-height: 96px;
+  }
+}
+
+@media (max-width: 640px) {
+  .tilesDuo {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(120px, 1fr));
+    max-height: 440px;
+  }
+
+  .tilesDuo .tile {
+    min-height: 120px;
+  }
+
+  .tilesQuad {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(4, minmax(88px, 1fr));
+    max-height: 560px;
+  }
+
+  .tilesQuad .tile {
+    min-height: 88px;
+  }
+
+  .tilesOct {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(8, minmax(72px, 1fr));
+    max-height: none;
+  }
+
+  .tilesOct .tile {
+    min-height: 72px;
+  }
+}
+
 .tile {
   border: none;
   cursor: pointer;
-  border-radius: var(--radius-l);
+  border-radius: var(--radius-m);
   padding: 28px 20px;
   min-height: 96px;
   display: flex;
   align-items: center;
   gap: 14px;
   font-family: var(--font-display);
-  font-weight: var(--fw-semibold);
+  font-weight: var(--fw-medium);
   font-size: var(--text-body-l);
   color: #fff;
   text-align: left;
@@ -70,7 +183,7 @@
 }
 
 /* Quatro cores fixas por posição, como no design. */
-.tone0 {
+/* .tone0 {
   background: var(--blue-500);
 }
 
@@ -92,6 +205,46 @@
 
 .tone5 {
   background: var(--ink-700);
+}
+
+.tone6 {
+  background: #0f766e;
+}
+
+.tone7 {
+  background: #c2410c;
+} */
+
+.tone0 {
+  background: #075985;
+}
+
+.tone1 {
+  background: #9F1239;
+}
+
+.tone2 {
+  background: #eab70f;
+}
+
+.tone3 {
+  background: #166534;
+}
+
+.tone4 {
+  background: var(--violet-500);
+}
+
+.tone5 {
+  background: var(--ink-700);
+}
+
+.tone6 {
+  background: #0f766e;
+}
+
+.tone7 {
+  background: #c2410c;
 }
 
 .tileIcon {

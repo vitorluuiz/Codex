@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Icon } from '@/components/icons/Icons';
 import { soundEffects } from '@/lib/audio/soundEffects';
+import { cx } from '@/lib/cx';
 import type { Phase, PhaseKind } from '@/lib/types';
-import { useRealtime } from '@/realtime/RealtimeProvider';
+import { useOptionalRealtime } from '@/realtime/RealtimeProvider';
 import styles from './PhaseIntroScreen.module.css';
 
 interface PhaseIntroScreenProps {
@@ -14,6 +15,10 @@ interface PhaseIntroScreenProps {
   totalPhases: number;
   startsAt: number | null;
   onComplete: () => void;
+  /** Confina o posicionamento ao container do palco em vez da janela inteira. */
+  embedded?: boolean;
+  /** Desativa efeitos sonoros independentemente da configuração da fase (ex.: landing page). */
+  forceMuted?: boolean;
 }
 
 const DEFAULT_INTRO_SECONDS = 5;
@@ -54,12 +59,15 @@ export function PhaseIntroScreen({
   totalPhases,
   startsAt,
   onComplete,
+  embedded = false,
+  forceMuted = false,
 }: PhaseIntroScreenProps) {
-  const { clockOffset } = useRealtime();
+  const realtime = useOptionalRealtime();
+  const clockOffset = realtime?.clockOffset ?? 0;
 
   const introSeconds = Math.max(1, phase.introSeconds ?? DEFAULT_INTRO_SECONDS);
   const introTotalMs = introSeconds * 1000;
-  const soundEnabled = phase.introSound ?? true;
+  const soundEnabled = (phase.introSound ?? true) && !forceMuted;
   const showShapes = phase.introShapes ?? true;
   const introTip = phase.introTip?.trim() || '';
   const theme = phase.theme || 'default';
@@ -135,7 +143,11 @@ export function PhaseIntroScreen({
 
   return (
     <div
-      className={`${styles.screen} ${isExiting ? styles.screenExit : ''}`}
+      className={cx(
+        styles.screen,
+        embedded && styles.screenEmbedded,
+        isExiting && styles.screenExit,
+      )}
       data-phase-theme={theme}
       role="region"
       aria-label="Preparação para a fase"

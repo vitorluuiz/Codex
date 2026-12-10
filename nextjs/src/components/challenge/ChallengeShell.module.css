@@ -1,22 +1,41 @@
 .screen {
-  min-height: 100vh;
+  min-height: var(--stage-min-height, 100vh);
+  position: relative;
   background: var(--phase-surface-glow, var(--surface-page));
   font-family: var(--font-body);
   display: flex;
   flex-direction: column;
 }
 
+.embeddedRoot {
+  --stage-min-height: 100%;
+  position: relative;
+  width: 100%;
+  min-height: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.embeddedRoot > * {
+  flex: 1;
+}
+
 /* Área do aluno: uma coluna centralizada, comum a todos os tipos de fase. */
 .playerStage {
   flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 32px;
   padding: var(--space-6) var(--gutter-page);
   max-width: var(--container-wide);
   margin: 0 auto;
   width: 100%;
-  align-content: start;
+  min-width: 0;
+}
+
+.playerStage > * {
+  min-width: 0;
 }
 
 .connectionBanner {

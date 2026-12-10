@@ -130,6 +130,7 @@ function toLeaderHistoryItem(r: MatchReportDocument): LeaderReportHistoryItem {
     avgScore: r.overview.avgScore,
     maxPossibleScore: r.overview.maxPossibleScore,
     accuracyRate: r.overview.accuracyRate,
+    overallAccuracyRate: r.overview.overallAccuracyRate ?? r.overview.accuracyRate,
     phaseScores: orderedPhases.map((phase) =>
       toPhasePercent(phase.avgScore, phase.maxScore, phase.accuracyRate),
     ),
@@ -159,6 +160,7 @@ function toParticipantHistoryItem(
     totalScore: p.totalScore,
     maxPossibleScore: p.maxPossibleScore,
     accuracyRate: p.accuracyRate,
+    overallAccuracyRate: p.overallAccuracyRate ?? p.accuracyRate,
     correctCount: p.correctCount,
     phaseCount: r.overview.phaseCount,
     phaseScores: orderedAnswers.map((ans) =>

@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { Avatar } from '@/components/avatar/Avatar';
 import { Icon } from '@/components/icons/Icons';
 import { cx } from '@/lib/cx';
@@ -125,22 +127,46 @@ export function IntegritySection({
                         <td>{item.lateWrongCount}</td>
                         <td>
                           <div className={styles.evidenceChips}>
-                            {item.events.map((ev) => (
-                              <span
-                                key={`${ev.phaseId}-${ev.type}`}
-                                className={cx(
-                                  styles.evidenceChip,
-                                  ev.type === 'fast_wrong'
-                                    ? styles.evidenceChipFast
-                                    : styles.evidenceChipLate,
-                                )}
-                                title={`Fase ${ev.phaseNumber} (${ev.phaseName}): respondeu "${ev.givenAnswerText}" em ${ev.elapsedSeconds}s (limite ${ev.timeSeconds}s)`}
-                              >
-                                <strong>F{ev.phaseNumber}</strong>:{' '}
-                                {ev.type === 'fast_wrong' ? '⚡ Rápida' : '⏱ Fim do tempo'} (
-                                {ev.elapsedSeconds}s)
-                              </span>
-                            ))}
+                            {item.events.map((ev) => {
+                              const chipClass = cx(
+                                styles.evidenceChip,
+                                ev.type === 'fast_wrong'
+                                  ? styles.evidenceChipFast
+                                  : styles.evidenceChipLate,
+                                variant === 'web' && report.shareToken && styles.evidenceChipLink,
+                              );
+                              const chipTitle = `Fase ${ev.phaseNumber} (${ev.phaseName}): respondeu "${ev.givenAnswerText}" em ${ev.elapsedSeconds}s (limite ${ev.timeSeconds}s)`;
+                              const chipContent = (
+                                <>
+                                  <strong>F{ev.phaseNumber}</strong>:{' '}
+                                  {ev.type === 'fast_wrong' ? '⚡ Rápida' : '⏱ Fim do tempo'} (
+                                  {ev.elapsedSeconds}s)
+                                </>
+                              );
+
+                              if (variant === 'web' && report.shareToken) {
+                                return (
+                                  <Link
+                                    key={`${ev.phaseId}-${ev.type}`}
+                                    href={`/relatorios/${report.shareToken}/playback?phase=${encodeURIComponent(ev.phaseId)}&view=individual&participant=${encodeURIComponent(item.participantId)}`}
+                                    className={chipClass}
+                                    title={`${chipTitle} — Clique para abrir no Playback`}
+                                  >
+                                    {chipContent}
+                                  </Link>
+                                );
+                              }
+
+                              return (
+                                <span
+                                  key={`${ev.phaseId}-${ev.type}`}
+                                  className={chipClass}
+                                  title={chipTitle}
+                                >
+                                  {chipContent}
+                                </span>
+                              );
+                            })}
                           </div>
                         </td>
                       </tr>
@@ -239,6 +265,15 @@ export function IntegritySection({
                               <span className={styles.followerHint}>
                                 ↳ Seguidor frequente: {followerName}
                               </span>
+                            )}
+                            {variant === 'web' && report.shareToken && (
+                              <Link
+                                href={`/relatorios/${report.shareToken}/playback?phase=${encodeURIComponent(pair.evidence[0]?.phaseId ?? report.phases[0]?.phaseId ?? '')}&view=collective&compare=${encodeURIComponent(`${pair.participantAId},${pair.participantBId}`)}`}
+                                className={styles.comparePlaybackLink}
+                              >
+                                <Icon.Film size={12} />
+                                Comparar no Playback
+                              </Link>
                             )}
                           </div>
                         </td>

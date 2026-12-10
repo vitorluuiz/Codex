@@ -1,0 +1,463 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface-card);
+}
+
+/* --- Barra de Filtro de Tipos de Eventos ---------------------------------- */
+
+.filterBar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 6px var(--space-4);
+  background: var(--surface-page);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.filterLeft {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.filterLabel {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.filterEmpty {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.filterChips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.filterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ev-tone-solid, var(--border-strong));
+  background: var(--ev-tone-soft, var(--surface-sunken));
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.filterChip:hover {
+  filter: brightness(0.96);
+}
+
+.filterChipHidden {
+  opacity: 0.42;
+  background: var(--surface-card);
+  border-color: var(--border-subtle);
+  text-decoration: line-through;
+}
+
+.filterSwatch {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--ev-tone-solid, var(--accent-primary));
+  flex-shrink: 0;
+}
+
+.filterCount {
+  font-family: var(--font-mono), monospace;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.resetBtn {
+  border: none;
+  background: transparent;
+  color: var(--accent-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.resetBtn:hover {
+  background: var(--blue-50);
+}
+
+.filterRight {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.visibleSummary {
+  font-family: var(--font-mono), monospace;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.hoveredReadout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-card);
+  border: 1px solid var(--ev-tone-solid, var(--border-strong));
+  font-size: 12px;
+  max-width: 440px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.hoveredDot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--ev-tone-solid, var(--accent-primary));
+  flex-shrink: 0;
+}
+
+.hoveredTime {
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.hoveredLabel {
+  color: var(--text-primary);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.hoveredDetail {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- Área da Trilha Única (Estilo Editor de Música / DAW) ----------------- */
+
+.scrollArea {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-card);
+}
+
+.canvas {
+  position: relative;
+  width: var(--timeline-zoom-width, 100%);
+  min-width: 100%;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.ruler {
+  position: relative;
+  flex: 0 0 30px;
+  height: 30px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-page);
+}
+
+.tick {
+  position: absolute;
+  left: var(--tick-left, 0%);
+  bottom: 0;
+  width: 1px;
+  background: var(--border-strong);
+  pointer-events: none;
+}
+
+.tickMajor {
+  height: 12px;
+}
+
+.tickMinor {
+  height: 6px;
+  opacity: 0.5;
+}
+
+.tickLabel {
+  position: absolute;
+  bottom: 13px;
+  left: 4px;
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.hoverBadge {
+  position: absolute;
+  top: 2px;
+  left: var(--hover-pct, 0%);
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ink-900);
+  color: var(--ink-0);
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 16;
+}
+
+.mainTrack {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 62px;
+  background: linear-gradient(
+    to bottom,
+    var(--surface-card) 0%,
+    var(--surface-page) 100%
+  );
+  overflow: hidden;
+}
+
+.gridLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--tick-left, 0%);
+  width: 1px;
+  background: var(--border-subtle);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.playedFill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--playhead-pct, 0%);
+  background: rgba(47, 111, 237, 0.06);
+  pointer-events: none;
+}
+
+.idleGap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--span-left, 0%);
+  width: var(--span-width, 0%);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 5px,
+    rgba(139, 147, 167, 0.14) 5px,
+    rgba(139, 147, 167, 0.14) 10px
+  );
+  pointer-events: none;
+}
+
+.ambientBand {
+  position: absolute;
+  bottom: 0;
+  height: 10px;
+  left: var(--span-left, 0%);
+  width: var(--span-width, 0%);
+  background: var(--ev-tone-soft, rgba(47, 111, 237, 0.15));
+  border-top: 2px solid var(--ev-tone-solid, var(--accent-primary));
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.emptyTrack {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+/* --- Linhas Verticais de Eventos (Cue Markers) ---------------------------- */
+
+.eventMarker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--ev-left, 0%);
+  transform: translateX(-50%);
+  width: 14px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  z-index: 6;
+  opacity: 0.62;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.eventMarkerPassed {
+  opacity: 1;
+}
+
+.eventMarker:hover,
+.eventMarker:focus-visible,
+.eventMarkerHovered {
+  opacity: 1;
+  z-index: 11;
+  outline: none;
+}
+
+.eventHead {
+  width: 8px;
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: var(--ev-tone-solid, var(--accent-primary));
+  box-shadow: 0 0 0 1.5px var(--surface-card);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.eventStem {
+  flex: 1 1 auto;
+  width: 2px;
+  background: var(--ev-tone-solid, var(--accent-primary));
+  border-radius: 1px;
+  transition: width var(--dur-fast) var(--ease-out);
+}
+
+.eventMarker:hover .eventHead,
+.eventMarker:focus-visible .eventHead,
+.eventMarkerHovered .eventHead {
+  transform: scale(1.35);
+}
+
+.eventMarker:hover .eventStem,
+.eventMarker:focus-visible .eventStem,
+.eventMarkerHovered .eventStem {
+  width: 3px;
+}
+
+/* --- Ghost Cursor & Playhead ---------------------------------------------- */
+
+.ghostCursor {
+  position: absolute;
+  top: 30px;
+  bottom: 0;
+  left: var(--hover-pct, 0%);
+  width: 1px;
+  background: var(--border-strong);
+  pointer-events: none;
+  z-index: 9;
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--playhead-pct, 0%);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent-primary);
+  pointer-events: none;
+  z-index: 14;
+}
+
+.playheadCap {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 10px;
+  height: 10px;
+  background: var(--accent-primary);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* --- Tons Semânticos ------------------------------------------------------ */
+
+.tonePrimary {
+  --ev-tone-solid: var(--accent-primary);
+  --ev-tone-soft: rgba(47, 111, 237, 0.14);
+}
+
+.toneSuccess {
+  --ev-tone-solid: var(--green-600);
+  --ev-tone-soft: rgba(34, 197, 94, 0.15);
+}
+
+.toneDanger {
+  --ev-tone-solid: var(--red-600);
+  --ev-tone-soft: rgba(239, 68, 68, 0.15);
+}
+
+.toneWarning {
+  --ev-tone-solid: var(--amber-600);
+  --ev-tone-soft: rgba(245, 158, 11, 0.18);
+}
+
+.toneMuted {
+  --ev-tone-solid: var(--ink-500);
+  --ev-tone-soft: rgba(139, 147, 167, 0.16);
+}
+
+.toneViolet {
+  --ev-tone-solid: var(--violet-500);
+  --ev-tone-soft: rgba(139, 92, 246, 0.16);
+}
+
+:global([data-theme='dark']) .toneSuccess {
+  --ev-tone-solid: var(--green-400);
+}
+
+:global([data-theme='dark']) .toneDanger {
+  --ev-tone-solid: var(--red-400);
+}
+
+:global([data-theme='dark']) .toneWarning {
+  --ev-tone-solid: var(--amber-400);
+}
+
+:global([data-theme='dark']) .toneViolet {
+  --ev-tone-solid: var(--violet-400);
+}

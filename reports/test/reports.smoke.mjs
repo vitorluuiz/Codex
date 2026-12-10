@@ -699,8 +699,20 @@ const anlRes = await fetch(`${baseUrl}/reports/matches/${analyticsMatch.id}`, { 
 assert.equal(anlRes.status, 200);
 const anlReport = await anlRes.json();
 
-assert.equal(anlReport.schemaVersion, 2);
+assert.equal(anlReport.schemaVersion, 4);
 assert.ok(anlReport.insights, 'Relatório deve conter objeto insights');
+assert.equal(typeof anlReport.overview.overallAccuracyRate, 'number');
+assert.equal(
+  anlReport.phases[2].overallAccuracyRate,
+  Math.round(
+    (anlReport.phases[2].correctCount /
+      (anlReport.phases[2].correctCount +
+        anlReport.phases[2].incorrectCount +
+        anlReport.phases[2].unansweredCount)) *
+      100,
+  ),
+  'F3 deve calcular overallAccuracyRate considerando os nao envios no denominador',
+);
 
 const qInsights = anlReport.insights.questions;
 assert.equal(qInsights[0].difficulty, 'very_easy');
@@ -771,6 +783,250 @@ const afterAiRes = await fetch(`${baseUrl}/reports/matches/${analyticsMatch.id}`
 const afterAiReport = await afterAiRes.json();
 assert.equal(afterAiReport.aiReview.phases.length, 1);
 assert.equal(afterAiReport.aiReview.phases[0].answerKey, 'wrong');
+
+// 8. Valida schemaVersion 4, playbackContent nos 4 tipos, rawAnswer sem truncamento e elapsedMs
+const longCodeSource = [
+  'function solucao(entrada) {',
+  '  const chars = Array.from(String(entrada));',
+  '  let resultado = "";',
+  '  for (let i = chars.length - 1; i >= 0; i--) {',
+  '    resultado += chars[i];',
+  '  }',
+  '  return resultado;',
+  '}',
+].join('\n');
+
+const playbackMatch = {
+  id: '01a06cc4-cf85-7f92-b5c1-888888888888',
+  roomCode: 'PBK400',
+  roomId: '01a06cc4-7b7f-7025-ba5d-98a2c92dfbb6',
+  leaderUserId: '01a069ee-9029-76e7-b874-9508fa1a2f13',
+  mode: 'live',
+  startedAt: '2026-10-26T14:00:00Z',
+  finishedAt: '2026-10-26T14:10:00Z',
+  phaseSets: [
+    {
+      queueSetId: 'set-pb',
+      sourcePhaseSetId: 'src-set-pb',
+      title: 'Playback 4 Tipos',
+      color: 'var(--blue-500)',
+      orderIndex: 0,
+    },
+  ],
+  phases: [
+    {
+      phaseId: 'pb-quiz',
+      queueSetId: 'set-pb',
+      sourcePhaseId: 'spb-1',
+      orderIndex: 0,
+      kind: 'quiz',
+      name: 'Quiz PB',
+      basePoints: 100,
+      pointsMultiplier: 1,
+      timeSeconds: 30,
+      maxScore: 100,
+      content: {
+        question: 'Qual estrutura usa FIFO?',
+        options: ['Fila', 'Pilha', 'Árvore'],
+        correctIndexes: [0],
+      },
+    },
+    {
+      phaseId: 'pb-fill',
+      queueSetId: 'set-pb',
+      sourcePhaseId: 'spb-2',
+      orderIndex: 1,
+      kind: 'fill',
+      name: 'Fill PB',
+      basePoints: 100,
+      pointsMultiplier: 1,
+      timeSeconds: 30,
+      maxScore: 100,
+      content: {
+        question: 'Uma pilha usa ___ e uma fila usa PALAVRA.',
+        words: ['LIFO', 'FIFO', 'LRU'],
+        blanks: ['LIFO', 'FIFO'],
+      },
+    },
+    {
+      phaseId: 'pb-code',
+      queueSetId: 'set-pb',
+      sourcePhaseId: 'spb-3',
+      orderIndex: 2,
+      kind: 'code',
+      name: 'Code PB',
+      basePoints: 100,
+      pointsMultiplier: 1,
+      timeSeconds: 60,
+      maxScore: 100,
+      content: {
+        question: 'Inverta a string recebida.',
+        starterCode: 'function solucao(entrada) {\n  return "";\n}',
+        testCases: 'Entrada: codex\nSaída: xedoc\n\nEntrada: abc\nSaida: cba',
+      },
+    },
+    {
+      phaseId: 'pb-text',
+      queueSetId: 'set-pb',
+      sourcePhaseId: 'spb-4',
+      orderIndex: 3,
+      kind: 'text',
+      name: 'Text PB',
+      basePoints: 100,
+      pointsMultiplier: 1,
+      timeSeconds: 45,
+      maxScore: 100,
+      content: {
+        question: 'Explique recursão.',
+        expectedAnswer: 'Função que chama a si mesma até atingir um caso base.',
+      },
+    },
+  ],
+  stats: {
+    participantCount: 2,
+    avgScore: 300,
+    maxScore: 400,
+    accuracyRate: 75,
+    phaseAccuracy: [100, 100, 100, 50],
+    phaseAvgScore: [100, 100, 100, 50],
+  },
+  participants: [
+    {
+      participantId: 'pb-p1',
+      userId: null,
+      displayName: 'Alice',
+      avatarIndex: 1,
+      joinedAt: '2026-10-26T14:00:00Z',
+      totalScore: 400,
+      gradedCount: 4,
+      correctCount: 4,
+      pendingCount: 0,
+      totalElapsedSeconds: 42,
+      submissions: [
+        {
+          phaseId: 'pb-quiz',
+          phaseOrderIndex: 0,
+          maxScore: 100,
+          answer: { kind: 'quiz', optionId: 'o1' },
+          submittedAt: '2026-10-26T14:00:05.250Z',
+          elapsedSeconds: 5,
+          readyAt: '2026-10-26T14:00:08.500Z',
+          grading: 'graded',
+          correct: true,
+          score: 100,
+        },
+        {
+          phaseId: 'pb-fill',
+          phaseOrderIndex: 1,
+          maxScore: 100,
+          answer: { kind: 'fill', blanks: ['LIFO', 'FIFO'] },
+          submittedAt: '2026-10-26T14:01:07.100Z',
+          elapsedSeconds: 7,
+          grading: 'graded',
+          correct: true,
+          score: 100,
+        },
+        {
+          phaseId: 'pb-code',
+          phaseOrderIndex: 2,
+          maxScore: 100,
+          answer: { kind: 'code', languageId: 'js', source: longCodeSource },
+          submittedAt: '2026-10-26T14:02:20.400Z',
+          elapsedSeconds: 20,
+          grading: 'graded',
+          correct: true,
+          score: 100,
+          testsPassed: { passed: 2, total: 2 },
+        },
+        {
+          phaseId: 'pb-text',
+          phaseOrderIndex: 3,
+          maxScore: 100,
+          answer: { kind: 'text', value: 'Recursão ocorre quando a função chama a si mesma com caso base.' },
+          submittedAt: '2026-10-26T14:03:10.000Z',
+          elapsedSeconds: 10,
+          grading: 'graded',
+          correct: true,
+          score: 100,
+        },
+      ],
+    },
+    {
+      participantId: 'pb-p2',
+      userId: null,
+      displayName: 'Bruno',
+      avatarIndex: 2,
+      joinedAt: '2026-10-26T14:00:00Z',
+      totalScore: 200,
+      gradedCount: 3,
+      correctCount: 2,
+      pendingCount: 0,
+      totalElapsedSeconds: 30,
+      submissions: [
+        {
+          phaseId: 'pb-quiz',
+          phaseOrderIndex: 0,
+          maxScore: 100,
+          answer: { kind: 'quiz', optionId: 'o1' },
+          submittedAt: '2026-10-26T14:00:05.650Z',
+          elapsedSeconds: 5,
+          grading: 'graded',
+          correct: true,
+          score: 100,
+        },
+      ],
+    },
+  ],
+};
+
+await fetch(`${baseUrl}/internal/jobs`, {
+  method: 'POST',
+  headers,
+  body: JSON.stringify({
+    matchId: playbackMatch.id,
+    roomCode: playbackMatch.roomCode,
+    matchSnapshot: playbackMatch,
+  }),
+});
+
+const pbRes = await fetch(`${baseUrl}/reports/matches/${playbackMatch.id}`, { headers });
+assert.equal(pbRes.status, 200);
+const pbReport = await pbRes.json();
+
+assert.equal(pbReport.schemaVersion, 4);
+assert.equal(pbReport.phases[0].playbackContent.options.length, 3);
+assert.equal(pbReport.phases[0].playbackContent.options[0].isCorrect, true);
+assert.deepEqual(
+  pbReport.phases[1].playbackContent.segments.filter((s) => s.type === 'blank').length,
+  2,
+  'Fill deve reconhecer ___ e PALAVRA',
+);
+assert.deepEqual(pbReport.phases[1].playbackContent.correctWords, ['LIFO', 'FIFO']);
+assert.equal(pbReport.phases[2].playbackContent.starterCode, 'function solucao(entrada) {\n  return "";\n}');
+assert.equal(pbReport.phases[2].playbackContent.examples.length, 2);
+assert.equal(pbReport.phases[2].playbackContent.examples[0].input, 'codex');
+assert.equal(pbReport.phases[2].playbackContent.examples[0].output, 'xedoc');
+assert.equal(
+  pbReport.phases[3].playbackContent.expectedAnswer,
+  'Função que chama a si mesma até atingir um caso base.',
+);
+
+const alice = pbReport.participants.find((p) => p.participantId === 'pb-p1');
+const bruno = pbReport.participants.find((p) => p.participantId === 'pb-p2');
+assert.equal(
+  alice.answers[2].rawAnswer.source,
+  longCodeSource,
+  'rawAnswer.source deve preservar código multilinha sem truncamento',
+);
+assert.deepEqual(alice.answers[2].testsPassed, { passed: 2, total: 2 });
+assert.ok(
+  alice.answers[0].elapsedMs < bruno.answers[0].elapsedMs,
+  'elapsedMs deve preservar delta sub-segundo em partidas live',
+);
+assert.ok(
+  alice.answers[0].readyElapsedMs > alice.answers[0].elapsedMs,
+  'readyElapsedMs deve ser posterior ao envio',
+);
 
 await server.close();
 await worker.close();

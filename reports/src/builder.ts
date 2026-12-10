@@ -7,10 +7,12 @@ import {
   type RawAnswerPayload,
   type RawMatchDocument,
   type RawMatchPhase,
+  type RawMatchSubmission,
   type ReportOptionDistribution,
   type ReportParticipantAnalysis,
   type ReportParticipantAnswer,
   type ReportPhaseAnalysis,
+  type ReportPhasePlaybackContent,
 } from './types.js';
 
 function toIso(date: string | Date | undefined | null): string {
@@ -94,6 +96,193 @@ export function formatGivenAnswer(phase: RawMatchPhase, answer: RawAnswerPayload
   }
 }
 
+const FILL_BLANK_TOKENS = ['___', 'PALAVRA'] as const;
+const CODE_INPUT_PREFIXES = ['entrada:', 'input:'] as const;
+const CODE_OUTPUT_PREFIXES = ['saida:', 'saída:', 'output:'] as const;
+
+export function splitFillSegments(
+  question: string | null | undefined,
+): ({ type: 'text'; value: string } | { type: 'blank'; index: number })[] {
+  const segments: ({ type: 'text'; value: string } | { type: 'blank'; index: number })[] = [];
+  if (!question) return segments;
+
+  const addText = (value: string) => {
+    const trimmed = value.trim();
+    if (trimmed.length > 0) {
+      segments.push({ type: 'text', value: trimmed });
+    }
+  };
+
+  let start = 0;
+  let blankIndex = 0;
+
+  for (let index = 0; index < question.length; ) {
+    const token = FILL_BLANK_TOKENS.find((t) => question.startsWith(t, index));
+    if (!token) {
+      index++;
+      continue;
+    }
+
+    addText(question.slice(start, index));
+    segments.push({ type: 'blank', index: blankIndex++ });
+
+    index += token.length;
+    start = index;
+  }
+
+  addText(question.slice(start));
+  return segments;
+}
+
+function stripPrefix(line: string, prefixes: readonly string[]): string | null {
+  const lower = line.toLowerCase();
+  const prefix = prefixes.find((p) => lower.startsWith(p));
+  return prefix ? line.slice(prefix.length).trim() : null;
+}
+
+export function parseCodeExamples(
+  testCases: string | null | undefined,
+): { input: string; output: string }[] {
+  const examples: { input: string; output: string }[] = [];
+  if (!testCases || !testCases.trim()) return examples;
+
+  let pendingInput: string | null = null;
+
+  for (const line of testCases.split('\n')) {
+    const trimmed = line.trim();
+    const input = stripPrefix(trimmed, CODE_INPUT_PREFIXES);
+    if (input !== null) {
+      if (pendingInput !== null) {
+        examples.push({ input: pendingInput, output: '' });
+      }
+      pendingInput = input;
+      continue;
+    }
+
+    const output = stripPrefix(trimmed, CODE_OUTPUT_PREFIXES);
+    if (output !== null && pendingInput !== null) {
+      examples.push({ input: pendingInput, output });
+      pendingInput = null;
+    }
+  }
+
+  if (pendingInput !== null) {
+    examples.push({ input: pendingInput, output: '' });
+  }
+
+  return examples;
+}
+
+function buildPhasePlaybackContent(phase: RawMatchPhase): ReportPhasePlaybackContent {
+  const content = phase.content ?? {};
+  switch (phase.kind) {
+    case 'quiz': {
+      const options = content.options ?? [];
+      const correctSet = new Set(content.correctIndexes ?? []);
+      return {
+        options: options.map((label, idx) => ({
+          id: `o${idx + 1}`,
+          label,
+          isCorrect: correctSet.has(idx),
+        })),
+      };
+    }
+    case 'fill': {
+      const question = content.question ?? '';
+      const words = (content.words ?? []).filter((w): w is string => typeof w === 'string');
+      const correctWords = (content.blanks ?? []).map((b) => b ?? '');
+      return {
+        segments: splitFillSegments(question),
+        words,
+        correctWords,
+      };
+    }
+    case 'code': {
+      const testCases = content.testCases ?? undefined;
+      return {
+        starterCode: content.starterCode ?? undefined,
+        testCases,
+        examples: parseCodeExamples(testCases),
+      };
+    }
+    case 'text': {
+      return {
+        expectedAnswer: content.expectedAnswer?.trim() || undefined,
+      };
+    }
+    default:
+      return {};
+  }
+}
+
+function toTimestampMs(date: string | Date | undefined | null): number | null {
+  if (!date) return null;
+  const ms = date instanceof Date ? date.getTime() : new Date(date).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function estimatePhaseStartedAtMs(subs: RawMatchSubmission[]): number | null {
+  const estimates: number[] = [];
+  for (const s of subs) {
+    const subMs = toTimestampMs(s.submittedAt);
+    if (subMs !== null && Number.isFinite(s.elapsedSeconds)) {
+      estimates.push(subMs - s.elapsedSeconds * 1000);
+    }
+  }
+  if (estimates.length === 0) return null;
+  return computeMedian(estimates);
+}
+
+function computeSubmissionElapsedMs(
+  sub: RawMatchSubmission,
+  mode: RawMatchDocument['mode'],
+  phaseStartedAtMs: number | null,
+  timeSeconds: number,
+): number {
+  const baseMs = Math.max(0, Math.round((sub.elapsedSeconds ?? 0) * 1000));
+  const limitMs = Math.max(baseMs, Math.max(1, timeSeconds) * 1000);
+
+  if (mode === 'live' && phaseStartedAtMs !== null) {
+    const subMs = toTimestampMs(sub.submittedAt);
+    if (subMs !== null) {
+      const derived = Math.round(subMs - phaseStartedAtMs);
+      const minWindow = Math.max(0, baseMs - 499);
+      const maxWindow = Math.min(limitMs, baseMs + 499);
+      if (minWindow <= maxWindow) {
+        return Math.max(minWindow, Math.min(maxWindow, derived));
+      }
+      return Math.max(0, Math.min(limitMs, derived));
+    }
+  }
+
+  return Math.max(0, Math.min(limitMs, baseMs));
+}
+
+function computeReadyElapsedMs(
+  sub: RawMatchSubmission,
+  elapsedMs: number,
+  mode: RawMatchDocument['mode'],
+  phaseStartedAtMs: number | null,
+  timeSeconds: number,
+): number | null {
+  const readyMs = toTimestampMs(sub.readyAt);
+  if (readyMs === null) return null;
+  const limitMs = Math.max(elapsedMs, Math.max(1, timeSeconds) * 1000);
+
+  if (mode === 'live' && phaseStartedAtMs !== null) {
+    const derived = Math.round(readyMs - phaseStartedAtMs);
+    return Math.max(elapsedMs, Math.min(limitMs, derived));
+  }
+
+  const subMs = toTimestampMs(sub.submittedAt);
+  if (subMs !== null) {
+    const delta = Math.max(0, Math.round(readyMs - subMs));
+    return Math.min(limitMs, elapsedMs + delta);
+  }
+
+  return null;
+}
+
 function computeMedian(values: number[]): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
@@ -130,11 +319,18 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
     Math.round((new Date(finishedAtIso).getTime() - new Date(startedAtIso).getTime()) / 1000),
   );
 
+  const phaseStartedAtById = new Map<string, number | null>();
+
   // Analise por fase
   const phasesAnalysis: ReportPhaseAnalysis[] = orderedPhases.map((phase, idx) => {
     const subs = rawParticipants
       .map((p) => (p.submissions ?? []).find((s) => s.phaseId === phase.phaseId))
       .filter((s): s is NonNullable<typeof s> => s !== undefined);
+
+    phaseStartedAtById.set(
+      phase.phaseId,
+      match.mode === 'live' ? estimatePhaseStartedAtMs(subs) : null,
+    );
 
     const submittedCount = subs.length;
     const gradedSubs = subs.filter((s) => s.grading === 'graded');
@@ -145,6 +341,9 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
 
     const accuracyRate =
       gradedSubs.length > 0 ? Math.round((correctCount / gradedSubs.length) * 100) : 0;
+    const overallPhaseDenom = gradedSubs.length + unansweredCount;
+    const overallAccuracyRate =
+      overallPhaseDenom > 0 ? Math.round((correctCount / overallPhaseDenom) * 100) : 0;
 
     // Pontuacao media na fase considera todos os participantes (quem nao respondeu tirou 0)
     const totalPhaseScore = subs.reduce((acc, s) => acc + (s.score ?? 0), 0);
@@ -222,10 +421,12 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
       unansweredCount,
       pendingCount,
       accuracyRate,
+      overallAccuracyRate,
       avgScore,
       avgElapsedSeconds,
       mostCommonAnswerText,
       optionDistribution,
+      playbackContent: buildPhasePlaybackContent(phase),
     };
   });
 
@@ -259,13 +460,36 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
           maxScore: phase.maxScore,
           classAvgScore: phaseStats?.avgScore ?? 0,
           classAccuracyRate: phaseStats?.accuracyRate ?? 0,
+          classOverallAccuracyRate: phaseStats?.overallAccuracyRate ?? 0,
           elapsedSeconds: null,
           timeSeconds: phase.timeSeconds,
           givenAnswerText: 'Não respondeu',
           correctAnswerText: phaseStats?.correctAnswerText ?? formatCorrectAnswer(phase),
           explanation: null,
+          rawAnswer: null,
+          submittedAt: null,
+          readyAt: null,
+          elapsedMs: null,
+          readyElapsedMs: null,
+          aiSuggestions: null,
+          testsPassed: null,
         };
       }
+
+      const phaseStartedAtMs = phaseStartedAtById.get(phase.phaseId) ?? null;
+      const elapsedMs = computeSubmissionElapsedMs(
+        sub,
+        match.mode,
+        phaseStartedAtMs,
+        phase.timeSeconds,
+      );
+      const readyElapsedMs = computeReadyElapsedMs(
+        sub,
+        elapsedMs,
+        match.mode,
+        phaseStartedAtMs,
+        phase.timeSeconds,
+      );
 
       return {
         phaseId: phase.phaseId,
@@ -280,11 +504,19 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
         maxScore: phase.maxScore,
         classAvgScore: phaseStats?.avgScore ?? 0,
         classAccuracyRate: phaseStats?.accuracyRate ?? 0,
+        classOverallAccuracyRate: phaseStats?.overallAccuracyRate ?? 0,
         elapsedSeconds: sub.elapsedSeconds,
         timeSeconds: phase.timeSeconds,
         givenAnswerText: formatGivenAnswer(phase, sub.answer),
         correctAnswerText: phaseStats?.correctAnswerText ?? formatCorrectAnswer(phase),
         explanation: sub.explanation ?? null,
+        rawAnswer: sub.answer ?? null,
+        submittedAt: sub.submittedAt ? toIso(sub.submittedAt) : null,
+        readyAt: sub.readyAt ? toIso(sub.readyAt) : null,
+        elapsedMs,
+        readyElapsedMs,
+        aiSuggestions: sub.aiSuggestions ?? null,
+        testsPassed: sub.testsPassed ?? null,
       };
     });
 
@@ -302,6 +534,11 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
 
     const accuracyRate =
       gradedAnswers.length > 0 ? Math.round((correctCount / gradedAnswers.length) * 100) : 0;
+    const participantOverallDenom = gradedAnswers.length + unansweredCount;
+    const overallAccuracyRate =
+      participantOverallDenom > 0
+        ? Math.round((correctCount / participantOverallDenom) * 100)
+        : 0;
     const scorePercentage =
       maxPossibleScore > 0 ? Math.round((p.totalScore / maxPossibleScore) * 100) : 0;
     const avgElapsedSeconds =
@@ -327,6 +564,7 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
       unansweredCount,
       pendingCount,
       accuracyRate,
+      overallAccuracyRate,
       totalElapsedSeconds: effectiveTotalElapsedSeconds,
       avgElapsedSeconds,
       answers,
@@ -341,6 +579,7 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
   const totalGraded = participantsAnalysis.reduce((acc, p) => acc + p.gradedCount, 0);
   const totalCorrect = participantsAnalysis.reduce((acc, p) => acc + p.correctCount, 0);
   const totalPending = participantsAnalysis.reduce((acc, p) => acc + p.pendingCount, 0);
+  const totalUnanswered = participantsAnalysis.reduce((acc, p) => acc + p.unansweredCount, 0);
   const totalElapsedAll = participantsAnalysis.reduce((acc, p) => acc + p.totalElapsedSeconds, 0);
   const totalParticipantPhases = participantCount * phaseCount;
 
@@ -355,6 +594,11 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
     totalGraded > 0
       ? Math.round((totalCorrect / totalGraded) * 100)
       : (match.stats?.accuracyRate ?? 0);
+  const overallDenom = totalGraded + totalUnanswered;
+  const overallAccuracyRate =
+    overallDenom > 0
+      ? Math.round((totalCorrect / overallDenom) * 100)
+      : (match.stats?.overallAccuracyRate ?? 0);
   const avgResponseSeconds =
     totalParticipantPhases > 0
       ? Math.round((totalElapsedAll / totalParticipantPhases) * 10) / 10
@@ -387,6 +631,7 @@ export function buildMatchReport(match: RawMatchDocument, tokenSecret: string): 
       minAchievedScore,
       medianScore,
       accuracyRate,
+      overallAccuracyRate,
       totalSubmissions,
       totalGraded,
       totalCorrect,
@@ -421,6 +666,7 @@ export function toIndividualReport(
       maxPossibleScore: report.overview.maxPossibleScore,
       maxAchievedScore: report.overview.maxAchievedScore,
       accuracyRate: report.overview.accuracyRate,
+      overallAccuracyRate: report.overview.overallAccuracyRate,
       avgResponseSeconds: report.overview.avgResponseSeconds,
     },
     participant,

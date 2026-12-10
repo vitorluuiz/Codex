@@ -1,5 +1,5 @@
 .stage {
-  min-height: 100vh;
+  min-height: var(--stage-min-height, 100vh);
   background: var(--ink-950);
   color: #fff;
   font-family: var(--font-body);

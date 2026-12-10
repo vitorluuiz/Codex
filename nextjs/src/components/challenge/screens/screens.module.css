@@ -1,5 +1,7 @@
 .centered {
-  min-height: 100vh;
+  min-height: var(--stage-min-height, 100vh);
+  position: relative;
+  overflow: hidden;
   background: var(--phase-surface-glow, var(--surface-page));
   color: var(--text-primary);
   font-family: var(--font-body);

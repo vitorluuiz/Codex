@@ -172,6 +172,9 @@ public class MatchDocumentWriter(
     {
         var graded = participants.Sum(p => p.GradedCount);
         var correct = participants.Sum(p => p.CorrectCount);
+        var pending = participants.Sum(p => p.PendingCount);
+        var totalExpected = participants.Count * phases.Count;
+        var overallDenominator = Math.Max(0, totalExpected - pending);
 
         var byPhase = participants
             .SelectMany(p => p.Submissions)
@@ -189,8 +192,12 @@ public class MatchDocumentWriter(
         .Select(s => s.Score!.Value)),
             MaxScore = MaxScore,
             AccuracyRate = Percentage(correct, graded),
+            OverallAccuracyRate = Percentage(correct, overallDenominator),
             MaxAvgScore = MaxScore / phases.Count,
             PhaseAccuracy = phases.Select(phase => PhaseAccuracy(byPhase[phase.PhaseId])).ToList(),
+            PhaseOverallAccuracy = phases
+                .Select(phase => PhaseOverallAccuracy(byPhase[phase.PhaseId], participants.Count))
+                .ToList(),
             PhaseAvgScore = phases.Select(phase => PhaseAvgScore(byPhase[phase.PhaseId])).ToList(),
         };
     }
@@ -199,6 +206,25 @@ public class MatchDocumentWriter(
     {
         var list = rows.Where(s => s.Grading is GradingStatus.Graded).ToList();
         return list.Count is 0 ? null : Percentage(list.Count(s => s.Correct is true), list.Count);
+    }
+
+    private static int? PhaseOverallAccuracy(IEnumerable<MatchSubmissionDocument> rows, int participantCount)
+    {
+        if (participantCount <= 0)
+        {
+            return null;
+        }
+
+        var list = rows.ToList();
+        var pending = list.Count(s => s.Grading is GradingStatus.Pending);
+        var denominator = Math.Max(0, participantCount - pending);
+        if (denominator is 0)
+        {
+            return null;
+        }
+
+        var correct = list.Count(s => s.Grading is GradingStatus.Graded && s.Correct is true);
+        return Percentage(correct, denominator);
     }
 
     private static int? PhaseAvgScore(IEnumerable<MatchSubmissionDocument> rows)

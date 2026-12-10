@@ -385,6 +385,11 @@ export function useRealtime(): RealtimeContextValue {
   return context;
 }
 
+/** Lê o contexto de tempo real quando disponível, retornando `null` em modos offline/simulados. */
+export function useOptionalRealtime(): RealtimeContextValue | null {
+  return useContext(RealtimeContext);
+}
+
 /** Assina canais dinamicamente na conexão WebSocket existente sem reiniciá-la. */
 export function useRealtimeChannels(channels: Channel[]) {
   const { registerChannels } = useRealtime();
