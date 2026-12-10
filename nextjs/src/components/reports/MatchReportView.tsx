@@ -351,11 +351,11 @@ export function MatchReportView({
               </Button>
               {effectiveReport.shareToken && (
                 <Link
-                  href={`/relatorios/${effectiveReport.shareToken}/playback?phase=${encodeURIComponent(selectedPhaseId ?? effectiveReport.phases[0]?.phaseId ?? '')}&view=collective`}
+                  href={`/relatorios/${effectiveReport.shareToken}/playback`}
                   className={styles.topBarPlaybackBtn}
                 >
                   <Icon.Film size={15} />
-                  Ver Playback da Fase
+                  Ver Playback da Partida
                 </Link>
               )}
               <Button

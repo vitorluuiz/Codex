@@ -14,7 +14,6 @@ import {
   usePlaybackEngine,
   usePlaybackShortcuts,
   type PlaybackKeyframe,
-  type PlaybackTrack,
 } from '../core';
 import {
   buildSubmissionOnlyTelemetry,
@@ -26,9 +25,9 @@ import { CollectivePlaybackStage } from './CollectivePlaybackStage';
 import { IndividualPlaybackStage } from './IndividualPlaybackStage';
 import {
   buildCollectiveTracks,
+  buildEventTypeOptions,
   buildIndividualTracks,
   buildMatchScenes,
-  type ParticipantFilterResult,
 } from './matchReportAdapter';
 import styles from './MatchPlaybackView.module.css';
 
@@ -83,8 +82,23 @@ export function MatchPlaybackView({
     ),
   );
 
-  const [trackSearch, setTrackSearch] = useState('');
-  const [resultFilter, setResultFilter] = useState<ParticipantFilterResult>('all');
+  const [hiddenEventKinds, setHiddenEventKinds] = useState<Set<string>>(() => new Set());
+
+  const handleToggleEventKind = useCallback((kind: string) => {
+    setHiddenEventKinds((prev) => {
+      const next = new Set(prev);
+      if (next.has(kind)) {
+        next.delete(kind);
+      } else {
+        next.add(kind);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleResetEventKinds = useCallback(() => {
+    setHiddenEventKinds(new Set());
+  }, []);
 
   const resolvedInitialPhaseId = useMemo(() => {
     if (initialPhaseId && report.phases.some((p) => p.phaseId === initialPhaseId)) {
@@ -134,7 +148,7 @@ export function MatchPlaybackView({
     [activeTelemetry],
   );
 
-  // Calcula tracks, keyframes e idleGaps para o modo atual
+  // Calcula eventos, faixas sutis e idleGaps para a trilha única principal
   const timelineData = useMemo(() => {
     if (!activePhase) {
       return { tracks: [], allKeyframes: [], idleGaps: [] };
@@ -150,8 +164,6 @@ export function MatchPlaybackView({
     }
 
     return buildCollectiveTracks(report, activePhase, {
-      search: trackSearch,
-      result: resultFilter,
       compareIds,
     });
   }, [
@@ -161,15 +173,28 @@ export function MatchPlaybackView({
     selectedAnswer,
     activeTelemetry,
     report,
-    trackSearch,
-    resultFilter,
     compareIds,
   ]);
+
+  const eventTypes = useMemo(
+    () => buildEventTypeOptions(timelineData.allKeyframes),
+    [timelineData.allKeyframes],
+  );
+
+  const visibleKeyframes = useMemo(() => {
+    if (hiddenEventKinds.size === 0) return timelineData.allKeyframes;
+    return timelineData.allKeyframes.filter((kf) => !hiddenEventKinds.has(kf.kind));
+  }, [timelineData.allKeyframes, hiddenEventKinds]);
+
+  const timelineSpans = useMemo(
+    () => timelineData.tracks.flatMap((t) => t.spans),
+    [timelineData.tracks],
+  );
 
   const engine = usePlaybackEngine({
     scenes,
     initialSceneId: resolvedInitialPhaseId,
-    keyframes: timelineData.allKeyframes,
+    keyframes: visibleKeyframes,
     idleGaps: timelineData.idleGaps,
     onSceneChange: setActivePhaseId,
   });
@@ -205,15 +230,6 @@ export function MatchPlaybackView({
       }
     },
     [engine],
-  );
-
-  const handleTrackClick = useCallback(
-    (track: PlaybackTrack) => {
-      if (viewMode !== 'collective') return;
-      if (track.id === 'master') return;
-      handleInspectParticipant(track.id);
-    },
-    [viewMode, handleInspectParticipant],
   );
 
   const handleKeyframeClick = useCallback(
@@ -324,36 +340,6 @@ export function MatchPlaybackView({
       />
     );
 
-  const timelineHeaderSlot =
-    viewMode === 'collective' ? (
-      <div className={styles.filterSlot}>
-        <input
-          type="search"
-          className={styles.searchInput}
-          placeholder="Buscar aluno..."
-          value={trackSearch}
-          onChange={(e) => setTrackSearch(e.target.value)}
-          aria-label="Filtrar faixas por nome do aluno"
-        />
-        <select
-          className={styles.resultSelect}
-          value={resultFilter}
-          onChange={(e) => setResultFilter(e.target.value as ParticipantFilterResult)}
-          aria-label="Filtrar faixas por resultado"
-        >
-          <option value="all">Todos</option>
-          <option value="correct">Acertos</option>
-          <option value="wrong">Erros</option>
-          <option value="unanswered">Em branco</option>
-          <option value="pending">Pendentes</option>
-        </select>
-      </div>
-    ) : (
-      <span className={styles.layerTitle}>
-        Camadas · {selectedParticipant?.displayName ?? 'Aluno'}
-      </span>
-    );
-
   return (
     <PlaybackStudioShell
       header={headerNode}
@@ -366,12 +352,15 @@ export function MatchPlaybackView({
           durationMs={engine.durationMs}
           currentTimeMs={engine.currentTimeMs}
           zoom={engine.zoom}
-          tracks={timelineData.tracks}
+          keyframes={timelineData.allKeyframes}
+          spans={timelineSpans}
+          eventTypes={eventTypes}
+          hiddenEventKinds={hiddenEventKinds}
+          onToggleEventKind={handleToggleEventKind}
+          onResetEventKinds={handleResetEventKinds}
           idleGaps={timelineData.idleGaps}
           showIdleGaps={engine.skipIdle}
-          headerSlot={timelineHeaderSlot}
           onSeek={engine.seek}
-          onTrackClick={viewMode === 'collective' ? handleTrackClick : undefined}
           onKeyframeClick={handleKeyframeClick}
         />
       }

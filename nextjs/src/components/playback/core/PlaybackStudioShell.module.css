@@ -69,8 +69,8 @@
 }
 
 .timeline {
-  height: var(--timeline-panel-h, 250px);
-  min-height: 180px;
+  height: var(--timeline-panel-h, 168px);
+  min-height: 128px;
   display: flex;
   flex-direction: column;
   overflow: hidden;

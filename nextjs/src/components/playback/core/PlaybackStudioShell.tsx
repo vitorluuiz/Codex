@@ -13,14 +13,14 @@ export interface PlaybackStudioShellProps {
   initialTimelineHeight?: number;
 }
 
-const MIN_TIMELINE_H = 180;
+const MIN_TIMELINE_H = 128;
 
 export function PlaybackStudioShell({
   header,
   stage,
   transport,
   timeline,
-  initialTimelineHeight = 250,
+  initialTimelineHeight = 168,
 }: PlaybackStudioShellProps) {
   const [timelineHeight, setTimelineHeight] = useState<number>(initialTimelineHeight);
   const [dragging, setDragging] = useState(false);

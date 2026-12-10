@@ -6,6 +6,7 @@ export { MatchPlaybackView } from './MatchPlaybackView';
 export type { MatchPlaybackViewProps, PlaybackViewMode } from './MatchPlaybackView';
 export {
   buildCollectiveTracks,
+  buildEventTypeOptions,
   buildIndividualTracks,
   buildMatchScenes,
   getAnswerElapsedMs,

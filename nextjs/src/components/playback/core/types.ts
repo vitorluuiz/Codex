@@ -53,3 +53,10 @@ export interface PlaybackIdleGap {
   startMs: number;
   endMs: number;
 }
+
+export interface PlaybackEventTypeOption {
+  kind: string;
+  label: string;
+  tone: PlaybackTone;
+  count: number;
+}

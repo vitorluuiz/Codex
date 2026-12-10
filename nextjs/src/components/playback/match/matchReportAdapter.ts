@@ -6,6 +6,7 @@ import type {
 } from '@/lib/types';
 import { detectIdleGaps, formatCompactMs } from '../core/timeFormat';
 import type {
+  PlaybackEventTypeOption,
   PlaybackIdleGap,
   PlaybackKeyframe,
   PlaybackScene,
@@ -14,6 +15,49 @@ import type {
   PlaybackTrack,
 } from '../core/types';
 import type { ParticipantPhaseTelemetry } from '../telemetry/types';
+
+const EVENT_KIND_META: Record<string, { label: string; tone: PlaybackTone; order: number }> = {
+  submit_correct: { label: 'Acertos', tone: 'success', order: 1 },
+  submit_wrong: { label: 'Erros', tone: 'danger', order: 2 },
+  submit_pending: { label: 'Pendentes', tone: 'warning', order: 3 },
+  typing_burst: { label: 'Digitação', tone: 'primary', order: 4 },
+  option_select: { label: 'Seleção', tone: 'primary', order: 5 },
+  blank_set: { label: 'Lacuna', tone: 'primary', order: 6 },
+  code_run: { label: 'Execução de código', tone: 'violet', order: 7 },
+  paste: { label: 'Colagem (paste)', tone: 'warning', order: 8 },
+  focus_loss: { label: 'Saída de foco', tone: 'danger', order: 9 },
+  submit: { label: 'Submissão', tone: 'success', order: 10 },
+  ready: { label: 'Pronto', tone: 'violet', order: 11 },
+};
+
+export function buildEventTypeOptions(
+  keyframes: readonly PlaybackKeyframe[],
+): PlaybackEventTypeOption[] {
+  const counts = new Map<string, { count: number; tone: PlaybackTone }>();
+
+  for (const kf of keyframes) {
+    const existing = counts.get(kf.kind);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      counts.set(kf.kind, {
+        count: 1,
+        tone: EVENT_KIND_META[kf.kind]?.tone ?? kf.tone,
+      });
+    }
+  }
+
+  return Array.from(counts.entries())
+    .map(([kind, info]) => ({
+      kind,
+      label: EVENT_KIND_META[kind]?.label ?? kind,
+      tone: info.tone,
+      count: info.count,
+      order: EVENT_KIND_META[kind]?.order ?? 99,
+    }))
+    .sort((a, b) => a.order - b.order)
+    .map(({ kind, label, tone, count }) => ({ kind, label, tone, count }));
+}
 
 export type ParticipantFilterResult =
   | 'all'
@@ -109,22 +153,42 @@ export function buildCollectiveTracks(
   for (const item of submissions) {
     if (!item.submitted || item.elapsedMs === null) continue;
     const tone = getAnswerTone(item.answer);
+    const kind =
+      item.answer?.grading === 'pending'
+        ? 'submit_pending'
+        : item.answer?.correct
+          ? 'submit_correct'
+          : 'submit_wrong';
     const statusText =
       item.answer?.grading === 'pending'
         ? 'Pendente'
         : item.answer?.correct
           ? `Acertou (+${item.answer.score} pts)`
           : 'Errou';
+    const isCompared = compareSet.has(item.participant.participantId);
     masterKeyframes.push({
       id: `master-${item.participant.participantId}`,
       timeMs: item.elapsedMs,
       tone,
-      kind: 'submit',
+      kind,
       label: item.participant.displayName,
-      detail: `${statusText} em ${formatCompactMs(item.elapsedMs)}`,
+      detail: `${statusText} em ${formatCompactMs(item.elapsedMs)}${isCompared ? ' · Em comparação' : ''}`,
       trackId: 'master',
       actorId: item.participant.participantId,
     });
+
+    if (item.readyElapsedMs !== null && item.readyElapsedMs > item.elapsedMs) {
+      masterKeyframes.push({
+        id: `master-ready-${item.participant.participantId}`,
+        timeMs: item.readyElapsedMs,
+        tone: 'violet',
+        kind: 'ready',
+        label: `${item.participant.displayName} (Pronto)`,
+        detail: `Confirmou pronto em ${formatCompactMs(item.readyElapsedMs)}`,
+        trackId: 'master',
+        actorId: item.participant.participantId,
+      });
+    }
   }
 
   masterKeyframes.sort((a, b) => a.timeMs - b.timeMs);
@@ -444,33 +508,44 @@ export function buildIndividualTracks(
       typingTimes.sort((a, b) => a - b);
       let burstStart = typingTimes[0]!;
       let burstEnd = typingTimes[0]!;
+      let burstCount = 1;
       let burstIdx = 0;
+
+      const pushBurst = () => {
+        interactionSpans.push({
+          id: `burst-${burstIdx}`,
+          startMs: burstStart,
+          endMs: Math.max(burstStart + 250, burstEnd),
+          tone: 'primary',
+          style: 'solid',
+          label: 'Digitação',
+        });
+        interactionKeyframes.push({
+          id: `int-burst-${burstIdx}`,
+          timeMs: burstStart,
+          tone: 'primary',
+          kind: 'typing_burst',
+          label: 'Rajada de digitação',
+          detail: `${burstCount} edição(ões)`,
+          trackId: 'layer-interactions',
+          actorId: participant.participantId,
+        });
+        burstIdx += 1;
+      };
 
       for (let i = 1; i < typingTimes.length; i++) {
         const t = typingTimes[i]!;
         if (t - burstEnd <= 1800) {
           burstEnd = t;
+          burstCount += 1;
         } else {
-          interactionSpans.push({
-            id: `burst-${burstIdx++}`,
-            startMs: burstStart,
-            endMs: Math.max(burstStart + 250, burstEnd),
-            tone: 'primary',
-            style: 'solid',
-            label: 'Digitação',
-          });
+          pushBurst();
           burstStart = t;
           burstEnd = t;
+          burstCount = 1;
         }
       }
-      interactionSpans.push({
-        id: `burst-${burstIdx}`,
-        startMs: burstStart,
-        endMs: Math.max(burstStart + 250, burstEnd),
-        tone: 'primary',
-        style: 'solid',
-        label: 'Digitação',
-      });
+      pushBurst();
     }
   } else if (elapsedMs !== null) {
     interactionSpans.push({
@@ -557,9 +632,9 @@ export function buildIndividualTracks(
     },
   ];
 
-  const allKeyframes = [...flowKeyframes, ...interactionKeyframes, ...evalKeyframes].sort(
-    (a, b) => a.timeMs - b.timeMs,
-  );
+  const allKeyframes = [...flowKeyframes, ...interactionKeyframes, ...evalKeyframes]
+    .filter((kf) => kf.kind !== 'evaluation')
+    .sort((a, b) => a.timeMs - b.timeMs);
   const allSpans = [...flowSpans, ...interactionSpans, ...evalSpans];
   const idleGaps = detectIdleGaps(allKeyframes, allSpans, durationMs, 2500);
 

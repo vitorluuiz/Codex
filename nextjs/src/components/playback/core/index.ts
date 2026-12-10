@@ -13,6 +13,7 @@ export {
 export type { RulerTick } from './timeFormat';
 export { PLAYBACK_SPEEDS } from './types';
 export type {
+  PlaybackEventTypeOption,
   PlaybackIdleGap,
   PlaybackKeyframe,
   PlaybackScene,
