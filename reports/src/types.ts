@@ -75,6 +75,8 @@ export interface RawMatchSubmission {
   correct?: boolean | null;
   score?: number | null;
   explanation?: string | null;
+  aiSuggestions?: { title: string; body: string }[] | null;
+  testsPassed?: { passed: number; total: number } | null;
 }
 
 export interface RawMatchParticipant {
@@ -118,6 +120,17 @@ export interface ReportOptionDistribution {
   percentage: number;
 }
 
+export interface ReportPhasePlaybackContent {
+  options?: { id: string; label: string; isCorrect: boolean }[];
+  segments?: ({ type: 'text'; value: string } | { type: 'blank'; index: number })[];
+  words?: string[];
+  correctWords?: string[];
+  starterCode?: string;
+  testCases?: string;
+  examples?: { input: string; output: string }[];
+  expectedAnswer?: string;
+}
+
 export interface ReportPhaseAnalysis {
   phaseId: string;
   orderIndex: number;
@@ -142,6 +155,7 @@ export interface ReportPhaseAnalysis {
   avgElapsedSeconds: number;
   mostCommonAnswerText: string | null;
   optionDistribution: ReportOptionDistribution[];
+  playbackContent?: ReportPhasePlaybackContent;
 }
 
 export interface ReportParticipantAnswer {
@@ -163,6 +177,13 @@ export interface ReportParticipantAnswer {
   givenAnswerText: string;
   correctAnswerText: string;
   explanation: string | null;
+  rawAnswer?: RawAnswerPayload | null;
+  submittedAt?: string | null;
+  readyAt?: string | null;
+  elapsedMs?: number | null;
+  readyElapsedMs?: number | null;
+  aiSuggestions?: { title: string; body: string }[] | null;
+  testsPassed?: { passed: number; total: number } | null;
 }
 
 export interface ReportParticipantAnalysis {
@@ -207,7 +228,7 @@ export interface ReportOverview {
   durationSeconds: number;
 }
 
-export const CURRENT_REPORT_SCHEMA_VERSION = 3;
+export const CURRENT_REPORT_SCHEMA_VERSION = 4;
 
 export type InsightSeverity = 'low' | 'medium' | 'high';
 export type DifficultyLevel = 'very_easy' | 'easy' | 'medium' | 'hard' | 'very_hard' | 'insufficient';

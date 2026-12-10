@@ -783,6 +783,26 @@ export interface ReportOptionDistribution {
   percentage: number;
 }
 
+export interface ReportRawAnswerPayload {
+  kind: string;
+  optionId?: string | null;
+  blanks?: (string | null)[] | null;
+  value?: string | null;
+  languageId?: string | null;
+  source?: string | null;
+}
+
+export interface ReportPhasePlaybackContent {
+  options?: { id: string; label: string; isCorrect: boolean }[];
+  segments?: ({ type: 'text'; value: string } | { type: 'blank'; index: number })[];
+  words?: string[];
+  correctWords?: string[];
+  starterCode?: string;
+  testCases?: string;
+  examples?: { input: string; output: string }[];
+  expectedAnswer?: string;
+}
+
 export interface ReportPhaseAnalysis {
   phaseId: string;
   orderIndex: number;
@@ -807,6 +827,7 @@ export interface ReportPhaseAnalysis {
   avgElapsedSeconds: number;
   mostCommonAnswerText: string | null;
   optionDistribution: ReportOptionDistribution[];
+  playbackContent?: ReportPhasePlaybackContent;
 }
 
 export interface ReportParticipantAnswer {
@@ -828,6 +849,13 @@ export interface ReportParticipantAnswer {
   givenAnswerText: string;
   correctAnswerText: string;
   explanation: string | null;
+  rawAnswer?: ReportRawAnswerPayload | null;
+  submittedAt?: string | null;
+  readyAt?: string | null;
+  elapsedMs?: number | null;
+  readyElapsedMs?: number | null;
+  aiSuggestions?: { title: string; body: string }[] | null;
+  testsPassed?: { passed: number; total: number } | null;
 }
 
 export interface ReportParticipantAnalysis {

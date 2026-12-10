@@ -264,3 +264,30 @@
   color: #0f172a !important;
   border-color: #475569 !important;
 }
+
+.evidenceChipLink {
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.evidenceChipLink:hover {
+  transform: translateY(-1px);
+  filter: brightness(0.96);
+}
+
+.comparePlaybackLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-primary, #2f6fed);
+  text-decoration: none;
+  width: fit-content;
+}
+
+.comparePlaybackLink:hover {
+  text-decoration: underline;
+}

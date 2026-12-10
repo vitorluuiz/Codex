@@ -1,0 +1,97 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  background: var(--surface-page);
+  color: var(--text-primary);
+}
+
+.shell[data-dragging='true'] {
+  user-select: none;
+  cursor: row-resize;
+}
+
+.header {
+  flex: 0 0 auto;
+  z-index: 20;
+  background: var(--surface-card);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.splitter {
+  flex: 0 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-sunken);
+  border-top: 1px solid var(--border-subtle);
+  cursor: row-resize;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.splitter:hover,
+.splitter:focus-visible {
+  background: var(--blue-100);
+  outline: none;
+}
+
+:global([data-theme='dark']) .splitter:hover,
+:global([data-theme='dark']) .splitter:focus-visible {
+  background: rgba(47, 111, 237, 0.28);
+}
+
+.splitterHandle {
+  width: 44px;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+
+.dock {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-card);
+}
+
+.transport {
+  flex: 0 0 auto;
+}
+
+.timeline {
+  height: var(--timeline-panel-h, 250px);
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .shell {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .stage {
+    overflow: visible;
+  }
+
+  .splitter {
+    display: none;
+  }
+
+  .timeline {
+    height: 300px;
+  }
+}

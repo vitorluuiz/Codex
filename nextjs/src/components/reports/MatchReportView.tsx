@@ -328,18 +328,36 @@ export function MatchReportView({
           <div className={styles.topBar}>
             <div className={styles.exportActions}>
               {process.env.NODE_ENV !== 'production' && (
-                <Link
-                  href={`/relatorios/preview?token=${encodeURIComponent(report.shareToken)}`}
-                  className={styles.devPreviewLink}
-                  title="Abrir visualizador com Hot-Reload para editar o layout da folha A4"
-                >
-                  Prévia A4 (Dev)
-                </Link>
+                <>
+                  <Link
+                    href={`/relatorios/preview/playback?token=${encodeURIComponent(report.shareToken)}`}
+                    className={styles.devPreviewLink}
+                    title="Abrir estúdio de Playback (Dev)"
+                  >
+                    Playback (Dev)
+                  </Link>
+                  <Link
+                    href={`/relatorios/preview?token=${encodeURIComponent(report.shareToken)}`}
+                    className={styles.devPreviewLink}
+                    title="Abrir visualizador com Hot-Reload para editar o layout da folha A4"
+                  >
+                    Prévia A4 (Dev)
+                  </Link>
+                </>
               )}
               <Button variant="secondary" size="sm" onClick={() => void copyShareLink()}>
                 <Icon.Copy size={15} />
                 Copiar link seguro
               </Button>
+              {effectiveReport.shareToken && (
+                <Link
+                  href={`/relatorios/${effectiveReport.shareToken}/playback?phase=${encodeURIComponent(selectedPhaseId ?? effectiveReport.phases[0]?.phaseId ?? '')}&view=collective`}
+                  className={styles.topBarPlaybackBtn}
+                >
+                  <Icon.Film size={15} />
+                  Ver Playback da Fase
+                </Link>
+              )}
               <Button
                 variant="secondary"
                 size="sm"
@@ -805,6 +823,15 @@ export function MatchReportView({
                           <span className={styles.phaseStatText}>
                             Tempo médio: <strong>{ph.avgElapsedSeconds}s</strong>
                           </span>
+                          {effectiveReport.shareToken && (
+                            <Link
+                              href={`/relatorios/${effectiveReport.shareToken}/playback?phase=${encodeURIComponent(ph.phaseId)}&view=collective`}
+                              className={styles.playbackPhaseBtn}
+                            >
+                              <Icon.Film size={14} />
+                              Abrir Playback da Fase
+                            </Link>
+                          )}
                         </div>
                       </div>
 
@@ -1016,6 +1043,16 @@ export function MatchReportView({
                           </td>
                           <td>
                             <div className={styles.rowActions}>
+                              {effectiveReport.shareToken && (
+                                <Link
+                                  href={`/relatorios/${effectiveReport.shareToken}/playback?view=individual&participant=${encodeURIComponent(p.participantId)}`}
+                                  className={styles.actionLinkBtn}
+                                  title={`Abrir playback individual de ${p.displayName}`}
+                                >
+                                  <Icon.Film size={14} />
+                                  Playback
+                                </Link>
+                              )}
                               <Link
                                 href={`/relatorios/individual/${p.accessToken}`}
                                 className={styles.actionLinkBtn}
@@ -1061,8 +1098,19 @@ export function MatchReportView({
                         <th className={styles.stickyColPlayer}>Participante</th>
                         <th className={styles.stickyColTotal}>Total</th>
                         {effectiveReport.phases.map((ph) => (
-                          <th key={ph.phaseId} title={ph.name}>
-                            F{ph.phaseNumber}: {ph.name}
+                          <th key={ph.phaseId} title={`Abrir playback da fase: ${ph.name}`}>
+                            {effectiveReport.shareToken ? (
+                              <Link
+                                href={`/relatorios/${effectiveReport.shareToken}/playback?phase=${encodeURIComponent(ph.phaseId)}&view=collective`}
+                                className={styles.matrixPhaseLink}
+                              >
+                                F{ph.phaseNumber}: {ph.name}
+                              </Link>
+                            ) : (
+                              <>
+                                F{ph.phaseNumber}: {ph.name}
+                              </>
+                            )}
                           </th>
                         ))}
                       </tr>
@@ -1084,19 +1132,49 @@ export function MatchReportView({
                             </td>
                             {effectiveReport.phases.map((ph) => {
                               const ans = ansByPhase.get(ph.phaseId);
+                              const cellPlaybackHref = effectiveReport.shareToken
+                                ? `/relatorios/${effectiveReport.shareToken}/playback?phase=${encodeURIComponent(ph.phaseId)}&view=individual&participant=${encodeURIComponent(p.participantId)}`
+                                : null;
+
                               if (!ans || !ans.submitted) {
                                 return (
                                   <td key={ph.phaseId} className={styles.cellUnanswered}>
-                                    <span className={styles.cellMain}>—</span>
-                                    <span className={styles.cellSub}>Em branco</span>
+                                    {cellPlaybackHref ? (
+                                      <Link
+                                        href={cellPlaybackHref}
+                                        className={styles.matrixCellLink}
+                                        title={`Ver playback de ${p.displayName} na Fase ${ph.phaseNumber}`}
+                                      >
+                                        <span className={styles.cellMain}>—</span>
+                                        <span className={styles.cellSub}>Em branco</span>
+                                      </Link>
+                                    ) : (
+                                      <>
+                                        <span className={styles.cellMain}>—</span>
+                                        <span className={styles.cellSub}>Em branco</span>
+                                      </>
+                                    )}
                                   </td>
                                 );
                               }
                               if (ans.grading === 'pending') {
                                 return (
                                   <td key={ph.phaseId} className={styles.cellPending}>
-                                    <span className={styles.cellMain}>⏳ Pendente</span>
-                                    <span className={styles.cellSub}>{ans.givenAnswerText}</span>
+                                    {cellPlaybackHref ? (
+                                      <Link
+                                        href={cellPlaybackHref}
+                                        className={styles.matrixCellLink}
+                                        title={`Ver playback de ${p.displayName} na Fase ${ph.phaseNumber}`}
+                                      >
+                                        <span className={styles.cellMain}>⏳ Pendente</span>
+                                        <span className={styles.cellSub}>{ans.givenAnswerText}</span>
+                                      </Link>
+                                    ) : (
+                                      <>
+                                        <span className={styles.cellMain}>⏳ Pendente</span>
+                                        <span className={styles.cellSub}>{ans.givenAnswerText}</span>
+                                      </>
+                                    )}
                                   </td>
                                 );
                               }
@@ -1105,12 +1183,29 @@ export function MatchReportView({
                                   key={ph.phaseId}
                                   className={ans.correct ? styles.cellCorrect : styles.cellWrong}
                                 >
-                                  <span className={styles.cellMain}>
-                                    {ans.correct ? '✓' : '✗'} {ans.score} pts ({ans.elapsedSeconds}s)
-                                  </span>
-                                  <span className={styles.cellSub} title={ans.givenAnswerText}>
-                                    {ans.givenAnswerText}
-                                  </span>
+                                  {cellPlaybackHref ? (
+                                    <Link
+                                      href={cellPlaybackHref}
+                                      className={styles.matrixCellLink}
+                                      title={`Ver playback de ${p.displayName} na Fase ${ph.phaseNumber}: ${ans.givenAnswerText}`}
+                                    >
+                                      <span className={styles.cellMain}>
+                                        {ans.correct ? '✓' : '✗'} {ans.score} pts ({ans.elapsedSeconds}s)
+                                      </span>
+                                      <span className={styles.cellSub}>
+                                        {ans.givenAnswerText}
+                                      </span>
+                                    </Link>
+                                  ) : (
+                                    <>
+                                      <span className={styles.cellMain}>
+                                        {ans.correct ? '✓' : '✗'} {ans.score} pts ({ans.elapsedSeconds}s)
+                                      </span>
+                                      <span className={styles.cellSub} title={ans.givenAnswerText}>
+                                        {ans.givenAnswerText}
+                                      </span>
+                                    </>
+                                  )}
                                 </td>
                               );
                             })}
