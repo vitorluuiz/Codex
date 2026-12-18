@@ -115,4 +115,7 @@ public static class ErrorCodes
     public const string AiProviderUnavailable = "AI_PROVIDER_UNAVAILABLE";
     public const string AiInvalidOutput = "AI_INVALID_OUTPUT";
     public const string AiGenerationNotFound = "AI_GENERATION_NOT_FOUND";
+    public const string AiPromptRejected = "AI_PROMPT_REJECTED";
+    public const string AiContentFlagged = "AI_CONTENT_FLAGGED";
+    public const string AiBudgetExceeded = "AI_BUDGET_EXCEEDED";
 }

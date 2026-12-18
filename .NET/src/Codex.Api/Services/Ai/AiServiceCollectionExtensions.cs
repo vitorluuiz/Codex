@@ -26,13 +26,24 @@ public static class AiServiceCollectionExtensions
         if (realtimeOptions.IsRedisConfigured)
         {
             services.AddSingleton<IAiInflightLock, RedisAiInflightLock>();
+            services.AddSingleton<IAiRateLimitGuard, RedisAiRateLimitGuard>();
         }
         else
         {
             services.AddSingleton<IAiInflightLock, InMemoryAiInflightLock>();
+            services.AddSingleton<IAiRateLimitGuard, InMemoryAiRateLimitGuard>();
         }
 
+        services.AddSingleton<IAiContentModerator>(sp => new AiContentModerator(
+            sp.GetRequiredService<AiOptions>(),
+            sp.GetRequiredService<AiProviderRouter>(),
+            sp.GetRequiredService<IAiChatClient>(),
+            sp.GetRequiredService<IHttpClientFactory>(),
+            sp.GetRequiredService<ILogger<AiContentModerator>>(),
+            realtimeOptions.IsRedisConfigured ? sp.GetService<IRealtimeConnection>() : null));
+
         services.AddScoped<AiQuotaService>();
+        services.AddScoped<AiCostMetricsService>();
         services.AddScoped<AiService>();
 
         return services;

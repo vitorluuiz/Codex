@@ -10,6 +10,14 @@ export function formatAiErrorMessage(code: string, fallbackMessage?: string): st
       return 'A IA retornou um formato inesperado. Tente gerar novamente ou ajuste as instruções.';
     case 'AI_NOT_CONFIGURED':
       return 'A geração por IA não está configurada neste ambiente.';
+    case 'AI_PROMPT_REJECTED':
+      return 'O texto contém instruções não permitidas para o assistente. Descreva apenas o tema ou conteúdo pedagógico do desafio.';
+    case 'AI_CONTENT_FLAGGED':
+      return 'O conteúdo informado foi bloqueado pela moderação de segurança por conter tema sensível ou inadequado.';
+    case 'RATE_LIMITED':
+      return 'Muitas solicitações de IA em sequência. Aguarde alguns segundos antes de tentar novamente.';
+    case 'AI_BUDGET_EXCEEDED':
+      return 'O serviço de geração por IA atingiu o limite operacional temporário. Tente novamente mais tarde.';
     case 'VALIDATION_ERROR':
       return fallbackMessage || 'Verifique os campos preenchidos antes de gerar com IA.';
     default:

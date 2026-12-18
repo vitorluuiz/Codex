@@ -12,6 +12,7 @@ public class AiGeneration
     public AiGenerationStatus Status { get; set; }
     public AiDecision Decision { get; set; }
     public int Cost { get; set; }
+    public decimal CostUsd { get; set; }
     public required string InputJson { get; init; }
     public string? OutputJson { get; set; }
     public int? PromptTokens { get; set; }

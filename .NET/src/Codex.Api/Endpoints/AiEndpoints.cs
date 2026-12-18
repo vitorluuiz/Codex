@@ -13,6 +13,8 @@ namespace Codex.Api.Endpoints;
 ///   <item><description><c>POST /ai/phases/variations</c></description></item>
 ///   <item><description><c>POST /ai/quiz/options/suggest</c></description></item>
 ///   <item><description><c>POST /ai/generations/{generationId}/decision</c></description></item>
+///   <item><description><c>GET /ai/metrics/users</c> (administrativa, protegida por x-service-token)</description></item>
+///   <item><description><c>GET /ai/metrics/users/{userId}</c> (administrativa, protegida por x-service-token)</description></item>
 /// </list>
 /// </summary>
 public static class AiEndpoints
@@ -45,6 +47,39 @@ public static class AiEndpoints
 
             await ai.RecordDecisionAsync(parsedId, request, principal, ct);
             return Results.NoContent();
+        });
+
+        // Rotas administrativas de custo financeiro por usuario (protegidas pelo ServiceTokenMiddleware).
+        group.MapGet("/metrics/users", async (
+            DateTimeOffset? from,
+            DateTimeOffset? to,
+            int? limit,
+            int? offset,
+            AiCostMetricsService metrics,
+            CancellationToken ct)
+            => Results.Ok(await metrics.GetUsersCostReportAsync(
+                from,
+                to,
+                limit ?? AiCostMetricsService.DefaultLimit,
+                offset ?? 0,
+                ct)));
+
+        group.MapGet("/metrics/users/{userId}", async (
+            string userId,
+            DateTimeOffset? from,
+            DateTimeOffset? to,
+            AiCostMetricsService metrics,
+            CancellationToken ct) =>
+        {
+            if (!Guid.TryParse(userId, out var parsedUserId))
+            {
+                throw new ApiException(
+                    StatusCodes.Status404NotFound,
+                    ErrorCodes.UserNotFound,
+                    "Usuario nao encontrado.");
+            }
+
+            return Results.Ok(await metrics.GetUserCostDetailAsync(parsedUserId, from, to, ct));
         });
     }
 }

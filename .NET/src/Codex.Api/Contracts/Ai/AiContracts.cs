@@ -115,3 +115,61 @@ public record ReportPhaseInputItem(
     int AccuracyRate,
     IReadOnlyList<string> Options,
     string? StatisticalHint = null);
+
+public record AiUserCostSummaryDto(
+    Guid UserId,
+    string Name,
+    string Email,
+    string Plan,
+    decimal TotalCostUsd,
+    long PromptTokens,
+    long CompletionTokens,
+    int TotalRequests,
+    int SucceededRequests,
+    int FailedRequests,
+    int CreditsUsed,
+    DateTimeOffset? LastRequestAt);
+
+public record AiUsersCostReportResponse(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    decimal TotalCostUsd,
+    long TotalPromptTokens,
+    long TotalCompletionTokens,
+    int TotalRequests,
+    int TotalFailedRequests,
+    int TotalUsersWithSpend,
+    IReadOnlyList<AiUserCostSummaryDto> Users);
+
+public record AiOperationCostBreakdownDto(
+    string Operation,
+    decimal CostUsd,
+    long PromptTokens,
+    long CompletionTokens,
+    int Requests,
+    int FailedRequests);
+
+public record AiModelCostBreakdownDto(
+    string Provider,
+    string Model,
+    decimal CostUsd,
+    long PromptTokens,
+    long CompletionTokens,
+    int Requests);
+
+public record AiUserCostDetailResponse(
+    Guid UserId,
+    string Name,
+    string Email,
+    string Plan,
+    DateTimeOffset From,
+    DateTimeOffset To,
+    decimal TotalCostUsd,
+    long TotalPromptTokens,
+    long TotalCompletionTokens,
+    int TotalRequests,
+    int SucceededRequests,
+    int FailedRequests,
+    int CreditsUsed,
+    IReadOnlyList<AiOperationCostBreakdownDto> ByOperation,
+    IReadOnlyList<AiModelCostBreakdownDto> ByModel);

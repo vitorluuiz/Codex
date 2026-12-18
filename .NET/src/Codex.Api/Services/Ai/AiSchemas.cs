@@ -59,7 +59,7 @@ public static class AiSchemas
                         ["rationale"] = new JsonObject
                         {
                             ["type"] = "string",
-                            ["maxLength"] = 120,
+                            ["maxLength"] = 80,
                         },
                     },
                 },
@@ -84,7 +84,6 @@ public static class AiSchemas
                     ["type"] = "object",
                     ["additionalProperties"] = false,
                     ["required"] = new JsonArray(
-                        "phaseId",
                         "phaseNumber",
                         "verdict",
                         "spelling",
@@ -95,7 +94,6 @@ public static class AiSchemas
                         "suggestedRewrite"),
                     ["properties"] = new JsonObject
                     {
-                        ["phaseId"] = new JsonObject { ["type"] = "string" },
                         ["phaseNumber"] = new JsonObject { ["type"] = "integer" },
                         ["verdict"] = new JsonObject
                         {

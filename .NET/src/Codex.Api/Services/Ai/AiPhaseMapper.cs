@@ -132,7 +132,7 @@ public static class AiPhaseMapper
                 _ => item.IsCorrect ?? false,
             };
 
-            var rationale = Truncate(item.Rationale?.Trim(), 120);
+            var rationale = Truncate(item.Rationale?.Trim(), 80);
             if (string.IsNullOrWhiteSpace(rationale))
             {
                 rationale = null;

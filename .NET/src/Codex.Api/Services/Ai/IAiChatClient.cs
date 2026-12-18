@@ -2,6 +2,11 @@ using System.Text.Json.Nodes;
 
 namespace Codex.Api.Services.Ai;
 
+public sealed record AiCompletionSettings(
+    int? MaxTokens = null,
+    double? TemperatureOverride = null,
+    string? ReasoningEffortOverride = null);
+
 public interface IAiChatClient
 {
     Task<AiChatResult> CompleteJsonAsync(
@@ -9,7 +14,8 @@ public interface IAiChatClient
         string systemPrompt,
         string userPrompt,
         JsonObject jsonSchema,
-        CancellationToken ct);
+        CancellationToken ct,
+        AiCompletionSettings? settings = null);
 }
 
 public sealed record AiChatResult(

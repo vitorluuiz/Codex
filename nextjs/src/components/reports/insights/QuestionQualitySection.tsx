@@ -780,7 +780,7 @@ export function QuestionQualitySection({
   const displayedQuestions = mode === 'highlights' ? flaggedQuestions : questions;
 
   async function handleRunAiReview() {
-    if (isRunningAi) return;
+    if (isRunningAi || aiReview) return;
     setIsRunningAi(true);
     setAiError(null);
     try {
@@ -875,26 +875,24 @@ export function QuestionQualitySection({
           </div>
 
           <div className={styles.aiBannerActions}>
-            {isLeader ? (
+            {aiReview ? (
+              <span className={styles.chartHint}>Revisão concluída</span>
+            ) : isLeader ? (
               <Button
                 size="sm"
-                variant={aiReview ? 'secondary' : 'primary'}
+                variant="primary"
                 disabled={isRunningAi}
                 onClick={() => void handleRunAiReview()}
               >
                 <Icon.Sparkle size={15} />
                 {isRunningAi
                   ? 'Analisando questões...'
-                  : aiReview
-                    ? 'Reexecutar revisão com IA (1 crédito)'
-                    : 'Revisar questões com IA (1 crédito)'}
+                  : 'Revisar questões com IA (1 crédito)'}
               </Button>
             ) : (
-              !aiReview && (
-                <span className={styles.chartHint}>
-                  Apenas o líder da partida pode solicitar a revisão por IA.
-                </span>
-              )
+              <span className={styles.chartHint}>
+                Apenas o líder da partida pode solicitar a revisão por IA.
+              </span>
             )}
           </div>
         </div>

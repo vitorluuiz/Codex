@@ -524,26 +524,43 @@ public class AiServiceTests
             AsUser = new ClaimsPrincipal(
                 new ClaimsIdentity([new Claim(CodexClaimTypes.UserId, User.Id.ToString())], "test"));
 
-            var aiOptions = customOptions ?? new AiOptions();
-            var config = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["CodexApi:DisplayUtcOffsetHours"] = "-3",
-                })
-                .Build();
+        var aiOptions = customOptions ?? new AiOptions
+        {
+            Moderation = new AiModerationOptions { Enabled = true, Mode = "LexicalOnly" },
+        };
+        if (customOptions is not null && string.Equals(customOptions.Moderation.Mode, "ChatClassifier", StringComparison.OrdinalIgnoreCase))
+        {
+            // Testes que nao configuraram explicitamente moderacao via LLM mantem o fluxo deterministico da fila FakeAiChatClient.
+            aiOptions.Moderation.Mode = "LexicalOnly";
+        }
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CodexApi:DisplayUtcOffsetHours"] = "-3",
+            })
+            .Build();
 
-            var router = new AiProviderRouter(aiOptions);
-            var quota = new AiQuotaService(Db, aiOptions, config);
-            InflightLock = new InMemoryAiInflightLock(aiOptions);
+        var router = new AiProviderRouter(aiOptions);
+        var quota = new AiQuotaService(Db, aiOptions, config);
+        InflightLock = new InMemoryAiInflightLock(aiOptions);
+        var rateLimitGuard = new InMemoryAiRateLimitGuard(aiOptions);
+        var moderator = new AiContentModerator(
+            aiOptions,
+            router,
+            ChatClient,
+            new NoopHttpClientFactory(),
+            NullLogger<AiContentModerator>.Instance);
 
-            Ai = new AiService(
-                Db,
-                aiOptions,
-                router,
-                quota,
-                InflightLock,
-                ChatClient,
-                NullLogger<AiService>.Instance);
+        Ai = new AiService(
+            Db,
+            aiOptions,
+            router,
+            quota,
+            InflightLock,
+            rateLimitGuard,
+            moderator,
+            ChatClient,
+            NullLogger<AiService>.Instance);
         }
     }
 
@@ -568,7 +585,8 @@ public class AiServiceTests
             string systemPrompt,
             string userPrompt,
             JsonObject jsonSchema,
-            CancellationToken ct)
+            CancellationToken ct,
+            AiCompletionSettings? settings = null)
         {
             Calls.Add((provider, systemPrompt, userPrompt));
             if (_responses.Count == 0)
@@ -578,5 +596,10 @@ public class AiServiceTests
 
             return Task.FromResult(_responses.Dequeue()());
         }
+    }
+
+    private sealed class NoopHttpClientFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new();
     }
 }

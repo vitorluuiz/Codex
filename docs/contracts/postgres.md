@@ -160,18 +160,19 @@ CREATE TABLE ai_generations (
     "Status"           varchar(16) NOT NULL, -- 'Pending', 'Succeeded', 'Failed'
     "Decision"         varchar(16) NOT NULL DEFAULT 'Undecided', -- 'Undecided', 'Accepted', 'Partial', 'Discarded'
     "Cost"             integer NOT NULL DEFAULT 0,
+    "CostUsd"          numeric(14,8) NOT NULL DEFAULT 0,
     "InputJson"        jsonb NOT NULL,
     "OutputJson"       jsonb NULL,
     "PromptTokens"     integer NULL,
     "CompletionTokens" integer NULL,
     "LatencyMs"        integer NULL,
-    "ErrorCode"        varchar(48) NULL,
+    "ErrorCode"        varchar(64) NULL,
     "CreatedAt"        timestamptz NOT NULL,
     "DecidedAt"        timestamptz NULL
 );
 
-CREATE INDEX "IX_ai_generations_UserId_CreatedAt" ON ai_generations ("UserId", "CreatedAt");
-CREATE INDEX "IX_ai_generations_UserId_Operation_CreatedAt" ON ai_generations ("UserId", "Operation", "CreatedAt");
+CREATE INDEX "IX_ai_generations_UserId_CreatedAt" ON ai_generations ("UserId", "CreatedAt" DESC);
+CREATE INDEX "IX_ai_generations_CreatedAt" ON ai_generations ("CreatedAt" DESC);
 ```
 
 ---

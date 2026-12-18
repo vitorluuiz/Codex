@@ -108,4 +108,16 @@ public static class RedisKeys
     /// Trava por usuario via <c>SET NX EX</c> para serializar a checagem de cota e impedir geracoes concorrentes.
     /// </summary>
     public static string AiInflight(string userId) => $"ai:inflight:{userId}";
+
+    /// <summary><c>ai:rl:u:{userId}:m:{minuteBucket}</c> → contador de rajada por minuto do usuario.</summary>
+    public static string AiUserMinuteRate(string userId, long minuteBucket) => $"ai:rl:u:{userId}:m:{minuteBucket}";
+
+    /// <summary><c>ai:rl:u:{userId}:h:{hourBucket}</c> → contador horario de requisicoes do usuario.</summary>
+    public static string AiUserHourRate(string userId, long hourBucket) => $"ai:rl:u:{userId}:h:{hourBucket}";
+
+    /// <summary><c>ai:rl:global:m:{minuteBucket}</c> → contador global de chamadas de IA por minuto.</summary>
+    public static string AiGlobalMinuteRate(long minuteBucket) => $"ai:rl:global:m:{minuteBucket}";
+
+    /// <summary><c>ai:mod:{sha256Hex}</c> → cache temporario do veredito de moderacao de conteudo.</summary>
+    public static string AiModerationCache(string sha256Hex) => $"ai:mod:{sha256Hex}";
 }

@@ -509,6 +509,13 @@ Todas as rotas exigem sessão de usuário autenticado (`403 ACCOUNT_REQUIRED`). 
   * **Resposta:** `{ "generationId": "uuid", "suggestions": [{ "label": "...", "isCorrect": false, "rationale": "..." }], "usage": AiUsage }`. Custo: `0` créditos (limitado por `suggestionsDailyLimit`).
 * `POST /ai/generations/{generationId}/decision` -> `204 No Content`:
   * **Corpo:** `{ "decision": "accepted|partial|discarded", "acceptedCount": 1 }`. Registra a decisão do autor na revisão.
+* `POST /matches/{matchId}/report/ai-review` -> `200 OK`:
+  * Revisa pedagogicamente as fases de uma partida encerrada (apenas líder, máximo configurável de 60 fases). **Idempotente**: se a partida já tiver `aiReview` salvo, retorna a revisão existente sem nova chamada ao LLM nem cobrança de créditos.
+* `GET /ai/metrics/users?from=...&to=...&limit=50&offset=0` -> `200 OK` *(administrativa, protegida por `x-service-token`)*:
+  * Retorna o gasto total estimado em USD, tokens consumidos e ranking paginado de gasto por usuário no período (padrão: mês corrente).
+* `GET /ai/metrics/users/{userId}?from=...&to=...` -> `200 OK` *(administrativa, protegida por `x-service-token`)*:
+  * Retorna o detalhamento do gasto em USD e tokens de um usuário específico, quebrado por operação e provedor/modelo.
+* **Erros de guardrails de IA:** `429 RATE_LIMITED` (rajada por usuário ou global), `429 AI_BUSY`, `429 AI_QUOTA_EXCEEDED`, `400 AI_PROMPT_REJECTED` (Prompt Injection), `400 AI_CONTENT_FLAGGED` (moderação de conteúdo sensível), `503 AI_BUDGET_EXCEEDED` (circuit breaker de orçamento global em USD).
 
 #### 3.4.2 Pesquisa Provisória de Planos (`/billing`)
 

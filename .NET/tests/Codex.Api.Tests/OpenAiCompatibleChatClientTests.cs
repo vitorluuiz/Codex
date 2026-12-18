@@ -129,6 +129,71 @@ public class OpenAiCompatibleChatClientTests
             downClient.CompleteJsonAsync(provider, "sys", "usr", new JsonObject(), Ct));
     }
 
+    [Fact]
+    public async Task Sends_max_tokens_and_reasoning_effort_and_retries_without_reasoning_effort_on_http_400()
+    {
+        var capturedBodies = new List<string>();
+        var callCount = 0;
+
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            callCount++;
+            capturedBodies.Add(req.Content!.ReadAsStringAsync(Ct).GetAwaiter().GetResult());
+
+            if (callCount == 1)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"message":"Unknown parameter reasoning_effort"}}""", Encoding.UTF8, "application/json"),
+                });
+            }
+
+            // Resposta sem bloco usage para validar tambem a estimativa deterministica de fallback
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"choices":[{"message":{"content":"{\"ok\":true}"}}]}""", Encoding.UTF8, "application/json"),
+            });
+        });
+
+        var client = new OpenAiCompatibleChatClient(new StubHttpClientFactory(handler));
+        var provider = new AiProviderOptions
+        {
+            BaseUrl = "https://reasoning-fallback.ai/v1",
+            ApiKey = "key",
+            Model = "gemini-2.5-flash",
+            ReasoningEffort = "none",
+        };
+
+        var result = await client.CompleteJsonAsync(
+            provider,
+            "System prompt text",
+            "User prompt text",
+            new JsonObject { ["type"] = "object" },
+            Ct,
+            new AiCompletionSettings(MaxTokens: 320, TemperatureOverride: 0.2));
+
+        Assert.Equal(2, capturedBodies.Count);
+
+        using (var firstDoc = JsonDocument.Parse(capturedBodies[0]))
+        {
+            Assert.Equal(320, firstDoc.RootElement.GetProperty("max_tokens").GetInt32());
+            Assert.Equal("none", firstDoc.RootElement.GetProperty("reasoning_effort").GetString());
+            Assert.Equal(0.2, firstDoc.RootElement.GetProperty("temperature").GetDouble(), 3);
+        }
+
+        using (var secondDoc = JsonDocument.Parse(capturedBodies[1]))
+        {
+            Assert.Equal(320, secondDoc.RootElement.GetProperty("max_tokens").GetInt32());
+            Assert.False(secondDoc.RootElement.TryGetProperty("reasoning_effort", out _));
+        }
+
+        // Como usage foi omitido pelo servidor, o cliente estima tokens deterministicamente
+        Assert.NotNull(result.PromptTokens);
+        Assert.True(result.PromptTokens > 0);
+        Assert.NotNull(result.CompletionTokens);
+        Assert.True(result.CompletionTokens > 0);
+    }
+
     private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);

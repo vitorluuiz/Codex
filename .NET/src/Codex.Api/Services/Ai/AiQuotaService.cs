@@ -79,6 +79,63 @@ public class AiQuotaService(AppDbContext db, AiOptions options, IConfiguration c
         return usage;
     }
 
+    /// <summary>
+    /// Circuit breaker financeiro global: impede que um ataque coordenado ou bug esgote o orcamento
+    /// diario/mensal em USD em provedores pagos. Provedores com tarifa zero (ex.: local) nao sao bloqueados.
+    /// </summary>
+    public async Task EnsureGlobalBudgetAvailableAsync(
+        bool isPaidProvider,
+        CancellationToken ct,
+        DateTimeOffset? now = null)
+    {
+        if (!isPaidProvider)
+        {
+            return;
+        }
+
+        var guardrails = options.Guardrails;
+        if (guardrails.MaxDailyBudgetUsd <= 0m && guardrails.MaxMonthlyBudgetUsd <= 0m)
+        {
+            return;
+        }
+
+        var (monthStartUtc, _, dayStartUtc) = GetPeriodBounds(now ?? DateTimeOffset.UtcNow);
+
+        if (guardrails.MaxDailyBudgetUsd > 0m)
+        {
+            var dailySpend = await db.AiGenerations
+                .AsNoTracking()
+                .Where(g => g.CreatedAt >= dayStartUtc)
+                .SumAsync(g => (decimal?)g.CostUsd, ct) ?? 0m;
+
+            if (dailySpend >= guardrails.MaxDailyBudgetUsd)
+            {
+                AiMetrics.RecordGuardrailBlock("budget_circuit_breaker");
+                throw new ApiException(
+                    StatusCodes.Status503ServiceUnavailable,
+                    ErrorCodes.AiBudgetExceeded,
+                    "O limite diario operacional de IA foi atingido. Tente novamente mais tarde.");
+            }
+        }
+
+        if (guardrails.MaxMonthlyBudgetUsd > 0m)
+        {
+            var monthlySpend = await db.AiGenerations
+                .AsNoTracking()
+                .Where(g => g.CreatedAt >= monthStartUtc)
+                .SumAsync(g => (decimal?)g.CostUsd, ct) ?? 0m;
+
+            if (monthlySpend >= guardrails.MaxMonthlyBudgetUsd)
+            {
+                AiMetrics.RecordGuardrailBlock("budget_circuit_breaker");
+                throw new ApiException(
+                    StatusCodes.Status503ServiceUnavailable,
+                    ErrorCodes.AiBudgetExceeded,
+                    "O limite mensal operacional de IA foi atingido. Tente novamente mais tarde.");
+            }
+        }
+    }
+
     public (DateTimeOffset MonthStartUtc, DateTimeOffset ResetsAtUtc, DateTimeOffset DayStartUtc) GetPeriodBounds(DateTimeOffset instant)
     {
         var local = instant.ToOffset(_displayOffset);

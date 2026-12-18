@@ -150,6 +150,22 @@ public sealed class ReportService(
             throw new ApiException(StatusCodes.Status403Forbidden, ErrorCodes.NotRoomLeader, "Apenas o líder da partida pode solicitar a revisão pedagógica por IA.");
         }
 
+        // Partidas encerradas sao imutaveis: se ja existe revisao por IA salva no relatorio,
+        // retorna imediatamente sem chamar o LLM novamente nem cobrar novos creditos.
+        if (reportJson.TryGetProperty("aiReview", out var existingAiEl) &&
+            existingAiEl.ValueKind == JsonValueKind.Object)
+        {
+            var existingReview = JsonSerializer.Deserialize<ReportAiReviewDto>(existingAiEl.GetRawText(), JsonOptions);
+            if (existingReview is { Phases.Count: > 0 })
+            {
+                var currentUsage = await ai.GetUsageAsync(principal, ct);
+                return new AiReportReviewResponse(
+                    GenerationId: Guid.Empty,
+                    AiReview: existingReview,
+                    Usage: currentUsage);
+            }
+        }
+
         var phaseInputs = ExtractPhaseInputItems(reportJson);
         var response = await ai.ReviewReportQuestionsAsync(id.ToString(), phaseInputs, principal, ct);
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
@@ -18,12 +19,15 @@ public static class AiHttpClients
 /// </summary>
 public class OpenAiCompatibleChatClient(IHttpClientFactory httpClientFactory) : IAiChatClient
 {
+    private readonly ConcurrentDictionary<string, bool> _unsupportedReasoningEndpoints = new(StringComparer.OrdinalIgnoreCase);
+
     public async Task<AiChatResult> CompleteJsonAsync(
         AiProviderOptions provider,
         string systemPrompt,
         string userPrompt,
         JsonObject jsonSchema,
-        CancellationToken ct)
+        CancellationToken ct,
+        AiCompletionSettings? settings = null)
     {
         var effectiveSystemPrompt = provider.SupportsJsonSchema
             ? systemPrompt
@@ -45,28 +49,21 @@ public class OpenAiCompatibleChatClient(IHttpClientFactory httpClientFactory) : 
                 ["type"] = "json_object",
             };
 
-        var payload = new JsonObject
-        {
-            ["model"] = provider.Model,
-            ["temperature"] = provider.Temperature,
-            ["messages"] = new JsonArray
-            {
-                new JsonObject { ["role"] = "system", ["content"] = effectiveSystemPrompt },
-                new JsonObject { ["role"] = "user", ["content"] = userPrompt },
-            },
-            ["response_format"] = responseFormat,
-        };
-
         var endpoint = $"{provider.BaseUrl.TrimEnd('/')}/chat/completions";
-        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
-        {
-            Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
-        };
+        var temperature = settings?.TemperatureOverride ?? provider.Temperature;
+        var reasoningEffort = settings?.ReasoningEffortOverride ?? provider.ReasoningEffort;
+        var includeReasoningEffort =
+            !string.IsNullOrWhiteSpace(reasoningEffort) &&
+            !_unsupportedReasoningEndpoints.ContainsKey(endpoint);
 
-        if (!string.IsNullOrWhiteSpace(provider.ApiKey))
-        {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", provider.ApiKey.Trim());
-        }
+        var payload = BuildPayload(
+            provider.Model,
+            temperature,
+            effectiveSystemPrompt,
+            userPrompt,
+            responseFormat,
+            settings?.MaxTokens,
+            includeReasoningEffort ? reasoningEffort!.Trim() : null);
 
         var client = httpClientFactory.CreateClient(AiHttpClients.Name);
         var timeoutSeconds = provider.TimeoutSeconds > 0 ? provider.TimeoutSeconds : 60;
@@ -74,18 +71,14 @@ public class OpenAiCompatibleChatClient(IHttpClientFactory httpClientFactory) : 
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
         var stopwatch = Stopwatch.StartNew();
-        HttpResponseMessage response;
-        try
+        var response = await SendAsync(client, endpoint, provider.ApiKey, payload, ct, timeoutCts.Token);
+
+        if (response.StatusCode == HttpStatusCode.BadRequest && includeReasoningEffort)
         {
-            response = await client.SendAsync(request, timeoutCts.Token);
-        }
-        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
-        {
-            throw new AiProviderUnavailableException("Tempo limite esgotado ao aguardar resposta do modelo de IA.", ex);
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new AiProviderUnavailableException("Nao foi possivel conectar ao provedor de IA.", ex);
+            response.Dispose();
+            _unsupportedReasoningEndpoints[endpoint] = true;
+            payload.Remove("reasoning_effort");
+            response = await SendAsync(client, endpoint, provider.ApiKey, payload, ct, timeoutCts.Token);
         }
 
         using (response)
@@ -111,9 +104,82 @@ public class OpenAiCompatibleChatClient(IHttpClientFactory httpClientFactory) : 
             }
 
             stopwatch.Stop();
-            return ParseCompletionResponse(body, (int)stopwatch.ElapsedMilliseconds);
+            var parsed = ParseCompletionResponse(body, (int)stopwatch.ElapsedMilliseconds);
+
+            var promptTokens = parsed.PromptTokens ?? (EstimateTokens(effectiveSystemPrompt) + EstimateTokens(userPrompt));
+            var completionTokens = parsed.CompletionTokens ?? EstimateTokens(parsed.Json);
+            return parsed with { PromptTokens = promptTokens, CompletionTokens = completionTokens };
         }
     }
+
+    private static JsonObject BuildPayload(
+        string model,
+        double temperature,
+        string systemPrompt,
+        string userPrompt,
+        JsonObject responseFormat,
+        int? maxTokens,
+        string? reasoningEffort)
+    {
+        var payload = new JsonObject
+        {
+            ["model"] = model,
+            ["temperature"] = temperature,
+            ["messages"] = new JsonArray
+            {
+                new JsonObject { ["role"] = "system", ["content"] = systemPrompt },
+                new JsonObject { ["role"] = "user", ["content"] = userPrompt },
+            },
+            ["response_format"] = responseFormat,
+        };
+
+        if (maxTokens is > 0)
+        {
+            payload["max_tokens"] = maxTokens.Value;
+        }
+
+        if (!string.IsNullOrWhiteSpace(reasoningEffort))
+        {
+            payload["reasoning_effort"] = reasoningEffort;
+        }
+
+        return payload;
+    }
+
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpClient client,
+        string endpoint,
+        string apiKey,
+        JsonObject payload,
+        CancellationToken callerCt,
+        CancellationToken timeoutCt)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+        }
+
+        try
+        {
+            return await client.SendAsync(request, timeoutCt);
+        }
+        catch (OperationCanceledException ex) when (!callerCt.IsCancellationRequested)
+        {
+            throw new AiProviderUnavailableException("Tempo limite esgotado ao aguardar resposta do modelo de IA.", ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new AiProviderUnavailableException("Nao foi possivel conectar ao provedor de IA.", ex);
+        }
+    }
+
+    public static int EstimateTokens(string? text)
+        => string.IsNullOrEmpty(text) ? 0 : Math.Max(1, (text.Length + 3) / 4);
 
     public static AiChatResult ParseCompletionResponse(string body, int latencyMs)
     {
